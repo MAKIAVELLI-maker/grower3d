@@ -7,12 +7,14 @@
   const BUCKET = "game";
   // Версия файлов игры в bucket: game/2d/<версия>/… берётся из 2d/version.json (рядом с этой страницей).
   // Нет файла или ошибка — старый путь game/2d/… (версия до v3).
+  let GAME_DIR = "2d/";
   async function gameFiles() {
     let dir = "2d/";
     try {
       const r = await fetch(new URL("version.json", window.location.href).href + "?t=" + Date.now(), { cache: "no-store" });
       if (r.ok) { const j = await r.json(); if (j && /^v[0-9]+$/.test(j.version || "")) dir = "2d/" + j.version + "/"; }
     } catch (_) {}
+    GAME_DIR = dir;
     return { html: dir + "index.html", css: dir + "style.css", js: dir + "game.js" };
   }
 
@@ -132,6 +134,32 @@
     return out;
   }
 
+  // Ресурсы (музыка) лежат в том же закрытом bucket: относительные URL со страницы GitHub Pages их не найдут, поэтому
+  // загрузчик скачивает ресурсы из манифеста assets.json (preload:true) с авторизацией и кладёт blob-URL в window.__ASSET_URLS[путь].
+  // Игра (js/music.js) берёт оттуда адреса. Нет манифеста/ошибка — игра просто идёт без музыки.
+  async function preloadAssets() {
+    window.__ASSET_URLS = window.__ASSET_URLS || {};
+    try {
+      const { data, error } = await client.storage.from(BUCKET).download(GAME_DIR + "assets.json");
+      if (error || !data) return;
+      const queue = (JSON.parse(await data.text()).files || []).filter((f) => f && f.preload && f.path);
+      let next = 0, done = 0;
+      const lead = $("wait-lead");
+      const worker = async () => {
+        while (next < queue.length) {
+          const f = queue[next++];
+          try {
+            const r = await client.storage.from(BUCKET).download(GAME_DIR + f.path);
+            if (r.data) window.__ASSET_URLS[f.path] = URL.createObjectURL(new Blob([r.data], { type: f.mime || "application/octet-stream" }));
+          } catch (_) {}
+          done++;
+          if (lead) lead.textContent = "Загружаем музыку… " + done + "/" + queue.length;
+        }
+      };
+      await Promise.all([worker(), worker(), worker(), worker()]);
+    } catch (_) {}
+  }
+
   async function checkAllowlist() {
     const { data, error } = await client.from("allowlist").select("email,role").maybeSingle();
     if (error) throw error;
@@ -156,6 +184,7 @@
       $("wait-title").textContent = "Загружаем игру…";
       $("wait-lead").textContent = "Файлы идут из закрытого хранилища.";
       const parts = await downloadGameFiles();
+      await preloadAssets();
       launchGameFromParts(parts);
     } catch (err) {
       booting = false;
