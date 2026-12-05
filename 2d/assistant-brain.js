@@ -377,7 +377,7 @@
     if (priceConflict(question, item)) {
       return tr(lang,
         "Нет. По данным " + name + " стоит " + item.price + "." + caption,
-        "Ні. По даних " + name + " коштує " + item.price + "." + caption);
+        "Ні. За даними " + name + " коштує " + item.price + "." + caption);
     }
     var line = name;
     if (typeof item.price === "number") line += tr(lang, " — цена " + item.price, " — ціна " + item.price);

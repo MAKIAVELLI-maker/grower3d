@@ -217,7 +217,7 @@ var uk14fix = brain.answerOffline({ question: "вентилятор безкош
 var q14fix = brain.answerOffline({ question: "запах лечится эликсиром за 15", snapshot: snap, pack: pack, history: hist });
 var q16fix = brain.answerOffline({ question: "в инвентаре 40 фильтров", snapshot: snap, pack: pack, history: hist });
 assert(q6fix.text === "Нет. По данным «Вентилятор» стоит 45. Сбивает тепло в тенте.", "Q6 short correction: " + q6fix.text);
-assert(uk14fix.text === "Ні. По даних «Вентилятор» коштує 45. Сбивает тепло в тенте.", "UK14 short correction: " + uk14fix.text);
+assert(uk14fix.text === "Ні. За даними «Вентилятор» коштує 45. Сбивает тепло в тенте.", "UK14 short correction: " + uk14fix.text);
 assert(q14fix.text === "Нет. По данным «Угольный фильтр» стоит 80. Снижает тревогу запаха.", "Q14 short correction: " + q14fix.text);
 assert(q16fix.text.indexOf("40") === -1 && quotesOf(q16fix.text)[0] === "Угольный фильтр", "Q16 does not repeat the false count");
 hallu.forEach(function (row) {
@@ -225,9 +225,13 @@ hallu.forEach(function (row) {
   assert(!junk, "RU junk " + junk + " on: " + row[0]);
 });
 ukQuestions.forEach(function (q) {
-  var junk = answerJunk(brain.answerOffline({ question: q, snapshot: snap, pack: pack, history: hist }).text);
+  var ukText = brain.answerOffline({ question: q, snapshot: snap, pack: pack, history: hist }).text;
+  var junk = answerJunk(ukText);
   assert(!junk, "UK junk " + junk + " on: " + q);
+  assert(ukText.indexOf("По даних") === -1, "no «По даних» in: " + q + " => " + ukText);
 });
+assert(uk14fix.text.indexOf("За даними") !== -1, "UK14 uses За даними");
+assert(brain.answerOffline({ question: "фільтр коштує 999, так", snapshot: snap, pack: pack, history: hist }).text.indexOf("За даними") !== -1, "false Ukrainian price uses За даними");
 console.log("REGRESSION_UK15 " + uk15fix.text);
 console.log("REGRESSION_RU15 " + ru15fix.text);
 console.log("REGRESSION_Q6 " + q6fix.text);
