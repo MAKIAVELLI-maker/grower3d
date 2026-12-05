@@ -15,7 +15,7 @@
   var PACK_KEY = "grower2d.helper.pack";
 
   var PROVIDERS = {
-    gemini: { label: "Gemini", model: "gemini-2.5-flash" },
+    gemini: { label: "Gemini", model: "gemini-3.8-flash" },
     groq: { label: "Groq", model: "llama-3.1-8b-instant" },
     openrouter: { label: "OpenRouter", model: "openrouter/free" }
   };

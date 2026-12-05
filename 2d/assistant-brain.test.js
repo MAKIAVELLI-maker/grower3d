@@ -2,6 +2,7 @@
 
 var brain = require("./assistant-brain.js");
 var launch = require("./launch2d.js");
+var passed = 0;
 var failed = 0;
 
 function assert(cond, msg) {
@@ -9,6 +10,7 @@ function assert(cond, msg) {
     failed++;
     console.error("FAIL", msg);
   } else {
+    passed++;
     console.log("ok", msg);
   }
 }
@@ -151,5 +153,5 @@ var beforeMut = JSON.stringify(mutable);
 brain.answerOffline({ question: "сколько денег", snapshot: { saves: [{ key: "grower2d_save", data: mutable }], windowStates: [], alerts: [], buttons: [] }, pack: pack, history: { shown: [], messages: [] } });
 assert(JSON.stringify(mutable) === beforeMut, "offline answer does not change money, inventory or plants");
 
-console.log(failed ? ("FAILED " + failed) : "ALL PASS");
+console.log("passed=" + passed + " failed=" + failed);
 process.exit(failed ? 1 : 0);

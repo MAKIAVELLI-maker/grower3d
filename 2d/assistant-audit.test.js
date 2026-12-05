@@ -3,6 +3,7 @@
 var fs = require("fs");
 var path = require("path");
 var brain = require("./assistant-brain.js");
+var passed = 0;
 var failed = 0;
 
 function assert(cond, msg) {
@@ -10,6 +11,7 @@ function assert(cond, msg) {
     failed++;
     console.error("FAIL", msg);
   } else {
+    passed++;
     console.log("ok", msg);
   }
 }
@@ -167,10 +169,13 @@ var helperSrc = fs.readFileSync(path.join(__dirname, "assistant.js"), "utf8");
 assert(helperSrc.indexOf("mutationOutsideHelper") !== -1, "observer ignores the helper's own DOM");
 assert(helperSrc.indexOf("document.hidden") !== -1, "interval pauses while the tab is hidden");
 assert(helperSrc.indexOf("}, 8000)") !== -1, "scan interval is 8s, not a tight loop");
+assert(helperSrc.indexOf('model: "gemini-3.8-flash"') !== -1, "default gemini model string is gemini-3.8-flash");
+assert(helperSrc.indexOf("gemini-2.5-flash") === -1, "deprecated gemini-2.5-flash is not in the helper");
+assert(helperSrc.indexOf("generativelanguage.googleapis.com/v1beta/models/") !== -1, "gemini endpoint is the v1beta generateContent path");
 
 var fakeRoot = { contains: function (el) { return el && el.inside; } };
 assert(brain.mutationOutsideHelper([{ target: { nodeType: 1, inside: true } }], fakeRoot) === false, "helper DOM edits do not schedule a scan");
 assert(brain.mutationOutsideHelper([{ target: { nodeType: 1, inside: false } }], fakeRoot) === true, "game DOM edits do schedule a scan");
 
-console.log(failed ? ("FAILED " + failed) : "ALL PASS");
+console.log("passed=" + passed + " failed=" + failed);
 process.exit(failed ? 1 : 0);
