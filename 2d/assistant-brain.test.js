@@ -125,7 +125,7 @@ assert(calm.text.indexOf("Не вижу тревоги") !== -1, "no problem mea
 var uk = brain.answerOffline({ question: "що купити від запаху", snapshot: snap, pack: pack, history: { shown: [], messages: [] } });
 assert(uk.lang === "uk", "ukrainian question selects ukrainian");
 assert(uk.text.indexOf("Угольный фильтр") !== -1 && uk.text.indexOf("80") !== -1, "ukrainian answer keeps the real item");
-assert(uk.text.indexOf("Покупку я не роблю") !== -1, "ukrainian shop sentence");
+assert(uk.text.indexOf("нічого не купую") !== -1, "ukrainian shop sentence");
 assert(brain.answerOffline({ question: "что купить от запаха", snapshot: snap, pack: pack, history: { shown: [], messages: [] } }).lang === "ru", "russian question stays russian");
 assert(brain.uiText("uk").title === "Помічник" && brain.uiText("ru").chips[0] === "Что не так?", "ui strings in both languages");
 assert(/Gemini/.test(brain.uiText("ru").privacy) && /історія діалогу/.test(brain.uiText("uk").privacy), "privacy warning names the chat history");

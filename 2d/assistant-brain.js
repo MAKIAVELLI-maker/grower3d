@@ -100,7 +100,7 @@
       seen++;
       if (js.charAt(j) === c && s.length >= 2 && s.length <= 90 && /[А-Яа-яЁё]/.test(s)) {
         var around = js.slice(Math.max(0, i - 90), Math.min(n, j + 1 + 90));
-        var context = cyrillicBits(around).filter(function (x) { return normalize(x) !== normalize(s); }).slice(0, 3);
+        var context = cyrillicBits(around).map(function (x) { return x.replace(/["'«»]+/g, "").replace(/\s+/g, " ").trim(); }).filter(function (x) { return x.length >= 2 && normalize(x) !== normalize(s); }).slice(0, 3);
         found.push({ text: s, context: context });
       }
       i = j + 1;
@@ -289,6 +289,10 @@
     return clean;
   }
 
+  function hasToken(text, token) {
+    return new RegExp("(^|[^a-z0-9а-яіїєґ])" + token + "([^a-z0-9а-яіїєґ]|$)").test(text);
+  }
+
   function detectLang(text) {
     var raw = String(text || "");
     var ukLetters = (raw.match(/[іїєґІЇЄҐ]/g) || []).length;
@@ -296,11 +300,15 @@
     if (ukLetters > ruLetters) return "uk";
     if (ruLetters > ukLetters) return "ru";
     var s = normalize(raw);
+    var ukCues = ["що", "скільки", "далі", "гроші", "грошей", "купити", "вітрина", "стадія", "дякую", "допоможи", "мене", "коштує", "безкоштовн", "натисни", "продати", "полити", "інвентар", "досягнен", "якщо", "зараз"];
+    var ruCues = ["что", "сколько", "дальше", "деньги", "денег", "купить", "витрина", "стадия", "пожалуйста", "подскажи", "меня", "стоит", "бесплатн", "нажми", "продать", "полить", "инвентар", "достижен", "если", "сейчас"];
     var uk = 0;
     var ru = 0;
-    if (/\bщо\b|\bскільки\b|\bдалі\b|\bгроші\b|\bгрошей\b|\bкупити\b|\bвітрин|\bстадія\b|\bбудь ласка\b|\bдякую\b|\bдопоможи\b/.test(s)) uk += 2;
-    if (/\bчто\b|\bсколько\b|\bдальше\b|\bденьги\b|\bденег\b|\bкупить\b|\bвитрин|\bстадия\b|\bпожалуйста\b|\bподскажи\b/.test(s)) ru += 2;
-    return uk > ru ? "uk" : "ru";
+    ukCues.forEach(function (cue) { if (s.indexOf(cue) !== -1) uk += 2; });
+    ruCues.forEach(function (cue) { if (hasToken(s, cue) || s.indexOf(cue) !== -1) ru += 2; });
+    if (uk > ru) return "uk";
+    if (ru > uk) return "ru";
+    return "ru";
   }
 
   function tr(lang, ru, uk) {
@@ -540,16 +548,20 @@
       return { text: tr(lang, "Я помощник внутри игры и только читаю её данные.", "Я помічник усередині гри і лише читаю її дані.") + btnText + shopText + tr(lang, " Чего нет в файлах или на экране — про то скажу «не знаю».", " Чого немає у файлах або на екрані — про те скажу «не знаю»."), shown: shown, refusal: false, lang: lang };
     }
 
-    if (shopIntent(q)) {
+    var earlyBtn = /кнопк/.test(normalize(q)) && buttonList(pack, snapshot).some(function (b) {
+      var nb = normalize(b);
+      return normalize(q).indexOf(nb) !== -1 || (nb.length >= 4 && normalize(q).indexOf(nb.slice(0, 5)) !== -1);
+    });
+    if (shopIntent(q) && !earlyBtn) {
       var asksCatalog = /магазин|витрин|вітрин|что купить|що купити|ассортимент|асортимент|что взять|що взяти/.test(normalize(q));
       if (!(pack.shop || []).length) {
         if (asksCatalog) {
-          return { text: tr(lang, "Не знаю ассортимент: в файлах игры нет витрины с названиями и ценами. Сам покупку не делаю.", "Не знаю асортимент: у файлах гри немає вітрини з назвами й цінами. Сам покупку не роблю."), shown: shown, refusal: false, lang: lang };
+          return { text: tr(lang, "Не знаю ассортимент: в файлах игры нет витрины с названиями и ценами. Сам покупку не делаю.", "Не знаю асортимент: у файлах гри немає вітрини з назвами й цінами. Сам я нічого не купую."), shown: shown, refusal: false, lang: lang };
         }
       } else {
         var matched = shopMatches(q, pack);
         if (matched.length) {
-          return { text: tr(lang, "По тексту игры ближе всего ", "За текстом гри найближче ") + matched.map(function (it) { return formatItem(it, lang); }).join(" ") + tr(lang, ". Покупку я не совершаю.", ". Покупку я не роблю."), shown: shown, refusal: false, lang: lang };
+          return { text: tr(lang, "По тексту игры ближе всего ", "За текстом гри найближче ") + matched.map(function (it) { return formatItem(it, lang); }).join(" ") + tr(lang, ". Покупку я не совершаю.", ". Сам я нічого не купую."), shown: shown, refusal: false, lang: lang };
         }
         if (words(q).length === 0 || /^(что купить|що купити|что в магазине|що в магазині|ассортимент|асортимент|магазин)\b/.test(normalize(q))) {
           return { text: tr(lang, "В файлах игры витрина такая: ", "У файлах гри вітрина така: ") + catalog(pack).map(function (it) { return formatItem(it, lang); }).join(" ") + tr(lang, " Это всё, что удалось прочитать. Купить можешь только ты, кнопкой в игре.", " Це все, що вдалося прочитати. Купити можеш лише ти, кнопкою в грі."), shown: shown, refusal: false, lang: lang };
@@ -577,7 +589,12 @@
     var labels = matchingLabels(q, pack);
     var namedShop = shopMatches(q, pack);
     var namedBtns = buttonList(pack, snapshot).filter(function (b) {
-      return normalize(q).indexOf(normalize(b)) !== -1 || words(b).some(function (w) { return words(q).indexOf(w) !== -1; });
+      var nb = normalize(b);
+      var nq = normalize(q);
+      if (nq.indexOf(nb) !== -1) return true;
+      var stem = nb.slice(0, Math.min(5, nb.length));
+      if (stem.length >= 4 && nq.indexOf(stem) !== -1) return true;
+      return words(b).some(function (w) { return words(q).indexOf(w) !== -1; });
     });
     if (namedShop.length || labels.length || namedBtns.length) {
       var bits = [];
@@ -647,6 +664,19 @@
     return prior;
   }
 
+  function providerOutcome(provider, json) {
+    var text = parseProviderResponse(provider, json);
+    var truncated = false;
+    if (provider === "gemini") {
+      var reason = json && json.candidates && json.candidates[0] && json.candidates[0].finishReason;
+      if (reason === "MAX_TOKENS") truncated = true;
+    } else if (json && json.choices && json.choices[0] && json.choices[0].finish_reason === "length") {
+      truncated = true;
+    }
+    if (text.length > 900) truncated = true;
+    return { text: truncated ? "" : text, truncated: truncated };
+  }
+
   function parseProviderResponse(provider, json) {
     if (!json || typeof json !== "object") return "";
     if (provider === "gemini") {
@@ -669,10 +699,15 @@
     }));
   }
 
+  var HELPER_LEXICON = {};
+  ("знаю данных игры витрине витрина покупку совершаю текст ближе всего подпись сейчас ответ совпал поэтому использую кнопки нажимаю показываю только читаю ничего меняю состоянии значение поля вижу тревоги дальше подсказка сервис ключ лимит связи недоступен принял запретил вовремя вопрос история диалога контекст внешнюю модель личные проекта стоит цена помогает рядом лежит ассортимент выдумывать товар файлах удалось прочитать можешь кнопкой меняет написано иначе добавляю прочитанном нужного строке других растений стадия прогресса бачу зараз даних вітрині нічого купую підпис найближче поруч вигадувати товару вдалося змінює інакше додаю прочитаному потрібного інших прогресу підказка ліміт вчасно питання історія зовнішню особисті проєкту коштує").split(/\s+/).forEach(function (w) {
+    if (w) HELPER_LEXICON[normalize(w)] = 1;
+  });
+
   function acceptOnlineAnswer(text, ctx) {
     var t = String(text || "").replace(/\s+/g, " ").trim();
     if (!t) return null;
-    if (t.length > 900) t = t.slice(0, 900);
+    if (t.length > 900) return null;
     var low = normalize(t);
     if (/(^|\s)(я купил|я купила|я полил|я изменил|я сохранил|я нажал|я купив|я полив|я змінив|я зберіг|я натиснув|куплено мною|збережено мною)(?=\s|$)/.test(low)) return null;
     var blob = allowBlob(ctx);
@@ -702,10 +737,94 @@
         if (/^[А-ЯІЇЄҐ][а-яіїєґ'’-]{3,}$/.test(bare) && blob.indexOf(normalize(bare)) === -1) return null;
       }
     }
+    var pieces = low.split(/[^a-z0-9а-яіїєґ]+/);
+    for (var p = 0; p < pieces.length; p++) {
+      var word = pieces[p];
+      if (word.length < 5 || HELPER_LEXICON[word] || blob.indexOf(word) !== -1) continue;
+      return null;
+    }
     return t;
   }
 
+  function scrub(text, secrets) {
+    var out = String(text == null ? "" : text);
+    var list = secrets || [];
+    for (var i = 0; i < list.length; i++) {
+      var secret = String(list[i] || "");
+      if (secret.length >= 6) out = out.split(secret).join("[скрыто]");
+    }
+    out = out.replace(/([?&]key=)[^&\s"']+/gi, "$1[скрыто]");
+    out = out.replace(/\b(?:sk|rk|gsk)-[A-Za-z0-9_\-]{8,}/g, "[скрыто]");
+    out = out.replace(/\bAIza[0-9A-Za-z_\-]{10,}/g, "[скрыто]");
+    return out;
+  }
+
+  function foreignKeyLeak(provider, serialized, keys) {
+    var blob = String(serialized || "");
+    var leaks = [];
+    var ids = keys ? Object.keys(keys) : [];
+    for (var i = 0; i < ids.length; i++) {
+      if (ids[i] === provider) continue;
+      var secret = String(keys[ids[i]] || "");
+      if (secret.length >= 6 && blob.indexOf(secret) !== -1) leaks.push(ids[i]);
+    }
+    return leaks;
+  }
+
+  var HELPER_WRITE_KEYS = {
+    "grower2d.helper.settings": 1,
+    "grower2d.helper.chat": 1,
+    "grower2d.helper.seen": 1,
+    "grower2d.helper.pack": 1
+  };
+
+  function isHelperWriteKey(key) {
+    return !!HELPER_WRITE_KEYS[String(key || "")];
+  }
+
+  function mutationOutsideHelper(records, helper) {
+    if (!records || !records.length) return false;
+    for (var i = 0; i < records.length; i++) {
+      var node = records[i] && records[i].target;
+      var el = node && node.nodeType === 1 ? node : (node && node.parentNode);
+      if (!helper || !el || !helper.contains(el)) return true;
+    }
+    return false;
+  }
+
   var PROVIDER_ORDER = ["gemini", "groq", "openrouter"];
+
+  function replayChain(chain, events, ctx) {
+    var log = [];
+    var calls = {};
+    var cursor = 0;
+    for (var i = 0; i < chain.length; i++) {
+      var provider = chain[i];
+      calls[provider] = (calls[provider] || 0) + 1;
+      if (calls[provider] > 1) {
+        log.push({ provider: provider, action: "stop", reason: "repeat-blocked" });
+        break;
+      }
+      var ev = events[cursor++] || { httpStatus: 0, message: "no event" };
+      if (ev.httpStatus !== 200) {
+        var kind = classifyFailure({ status: ev.httpStatus, message: ev.message || "", name: ev.name });
+        log.push({ provider: provider, status: ev.httpStatus, kind: kind, action: "skip", message: ev.message || "" });
+        continue;
+      }
+      if (ev.truncated) {
+        log.push({ provider: provider, status: 200, kind: "truncated", action: "skip" });
+        continue;
+      }
+      var accepted = acceptOnlineAnswer(ev.text || "", ctx);
+      if (!accepted) {
+        log.push({ provider: provider, status: 200, kind: "ungrounded", action: "skip" });
+        continue;
+      }
+      log.push({ provider: provider, status: 200, action: "accept" });
+      return { log: log, accepted: provider, calls: calls };
+    }
+    return { log: log, accepted: null, calls: calls };
+  }
 
   function providerChain(settings) {
     var mode = (settings && settings.mode) || "auto";
@@ -729,8 +848,8 @@
 
   function providerSkipText(lang, provider, kind) {
     var name = provider === "gemini" ? "Gemini" : provider === "groq" ? "Groq" : provider === "openrouter" ? "OpenRouter" : provider;
-    var ru = { "401": "не принял ключ", "403": "запретил доступ", "429": "лимит запросов", timeout: "не ответил вовремя", offline: "нет связи", unavailable: "недоступен", ungrounded: "ответ не совпал с данными игры" };
-    var uk = { "401": "не прийняв ключ", "403": "заборонив доступ", "429": "ліміт запитів", timeout: "не відповів вчасно", offline: "немає зв'язку", unavailable: "недоступний", ungrounded: "відповідь не збіглася з даними гри" };
+    var ru = { "401": "не принял ключ", "403": "запретил доступ", "429": "лимит запросов", timeout: "не ответил вовремя", offline: "нет связи", unavailable: "недоступен", ungrounded: "ответ не совпал с данными игры", truncated: "ответ оборвался" };
+    var uk = { "401": "не прийняв ключ", "403": "заборонив доступ", "429": "ліміт запитів", timeout: "не відповів вчасно", offline: "немає зв'язку", unavailable: "недоступний", ungrounded: "відповідь не збіглася з даними гри", truncated: "відповідь обірвалась" };
     var map = lang === "uk" ? uk : ru;
     return name + ": " + (map[kind] || map.unavailable) + ".";
   }
@@ -803,6 +922,12 @@
     networkFailureText: networkFailureText,
     classifyFailure: classifyFailure,
     providerChain: providerChain,
+    replayChain: replayChain,
+    providerOutcome: providerOutcome,
+    scrub: scrub,
+    foreignKeyLeak: foreignKeyLeak,
+    isHelperWriteKey: isHelperWriteKey,
+    mutationOutsideHelper: mutationOutsideHelper,
     providerSkipText: providerSkipText,
     privacySentText: privacySentText,
     detectLang: detectLang,

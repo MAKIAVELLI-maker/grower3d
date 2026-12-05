@@ -479,7 +479,10 @@
   }
 
   function providerBody(id, question, snapshot, lang) {
-    var messages = brain.onlineMessages(question, snapshot, pack, history.messages, lang);
+    var secrets = secretList();
+    var messages = brain.onlineMessages(question, snapshot, pack, history.messages, lang).map(function (m) {
+      return { role: m.role, content: brain.scrub(m.content, secrets) };
+    });
     var model = (settings.models && settings.models[id]) || PROVIDERS[id].model;
     var key = settings.keys[id];
     if (id === "gemini") {
@@ -530,33 +533,45 @@
         if (!res.ok) {
           var message = raw.slice(0, 240);
           if (json && json.error) message = json.error.message || json.error.status || message;
-          var err = new Error(String(message));
+          var err = new Error(brain.scrub(String(message), secretList()));
           err.status = res.status;
           throw err;
         }
-        var text = brain.parseProviderResponse(id, json);
-        if (!text) {
+        var outcome = brain.providerOutcome(id, json);
+        if (outcome.truncated) {
+          var cut = new Error("truncated");
+          cut.status = 200;
+          cut.truncated = true;
+          throw cut;
+        }
+        if (!outcome.text) {
           var empty = new Error("пустой ответ");
           empty.status = res.status;
           throw empty;
         }
-        return text;
+        return brain.scrub(outcome.text, secretList());
       });
     }).finally(function () { clearTimeout(timer); });
   }
 
+  function secretList() {
+    var keys = (settings && settings.keys) || {};
+    return ["gemini", "groq", "openrouter"].map(function (id) { return keys[id]; }).filter(function (v) { return v && String(v).length >= 6; });
+  }
+
   function runChain(chain, index, question, snapshot, lang, notes) {
-    if (index >= chain.length) return Promise.resolve({ text: null, notes: notes });
+    if (index >= chain.length || index > 3) return Promise.resolve({ text: null, notes: notes });
     var id = chain[index];
     return callProvider(id, question, snapshot, lang).then(function (text) {
       var accepted = brain.acceptOnlineAnswer(text, { question: question, snapshot: snapshot, pack: pack });
       if (!accepted) {
-        notes.push(brain.providerSkipText(lang, id, "ungrounded"));
+        notes.push(brain.scrub(brain.providerSkipText(lang, id, "ungrounded"), secretList()));
         return runChain(chain, index + 1, question, snapshot, lang, notes);
       }
-      return { text: accepted, notes: notes };
+      return { text: brain.scrub(accepted, secretList()), notes: notes };
     }).catch(function (err) {
-      notes.push(brain.providerSkipText(lang, id, brain.classifyFailure(err)));
+      var kind = err && err.truncated ? "truncated" : brain.classifyFailure(err);
+      notes.push(brain.scrub(brain.providerSkipText(lang, id, kind), secretList()));
       return runChain(chain, index + 1, question, snapshot, lang, notes);
     });
   }
@@ -588,6 +603,7 @@
     }
     setTimeout(scanProblems, 1200);
     setInterval(function () {
+      if (document.hidden) return;
       if (!document.getElementById("grower-helper-root")) {
         root = null;
         try { mount(); } catch (e) {}
@@ -596,7 +612,8 @@
     }, 8000);
     try {
       var timer = null;
-      var observer = new MutationObserver(function () {
+      var observer = new MutationObserver(function (records) {
+        if (!brain.mutationOutsideHelper(records, document.getElementById("grower-helper-root"))) return;
         clearTimeout(timer);
         timer = setTimeout(scanProblems, 700);
       });

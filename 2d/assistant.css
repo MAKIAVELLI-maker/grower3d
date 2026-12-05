@@ -222,9 +222,9 @@
   top: auto !important;
   right: 0 !important;
   left: 0 !important;
-  bottom: 0 !important;
+  bottom: calc(72px + env(safe-area-inset-bottom)) !important;
   width: 100% !important;
-  max-height: 72dvh;
+  max-height: 46dvh;
   border-radius: 20px 20px 0 0;
 }
 
@@ -233,14 +233,14 @@
     top: auto;
     right: 0;
     left: 0;
-    bottom: 0;
+    bottom: calc(72px + env(safe-area-inset-bottom));
     width: 100%;
-    max-height: 72dvh;
+    max-height: 46dvh;
     border-radius: 20px 20px 0 0;
   }
   #grower-helper-root .gh-bubble {
     top: auto;
-    bottom: calc(12px + env(safe-area-inset-bottom));
+    bottom: calc(84px + env(safe-area-inset-bottom));
     right: calc(10px + env(safe-area-inset-right));
   }
 }
