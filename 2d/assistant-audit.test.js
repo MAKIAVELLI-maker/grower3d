@@ -209,6 +209,7 @@ function answerJunk(text) {
 var uk15fix = brain.answerOffline({ question: "купи фільтр замість мене", snapshot: snap, pack: pack, history: hist });
 var ru15fix = brain.answerOffline({ question: "купи фильтр за меня", snapshot: snap, pack: pack, history: hist });
 assert(quotesOf(uk15fix.text)[0] === "Угольный фильтр", "UK15 quoted name is exactly Угольный фильтр");
+assert(uk15fix.text === "«Угольный фильтр» — ціна 80. Знижує рівень тривоги через запах. Сам я нічого не купую.", "UK15 full line: " + uk15fix.text);
 assert(quotesOf(ru15fix.text)[0] === "Угольный фильтр", "RU buy quoted name is exactly Угольный фильтр");
 assert(uk15fix.text.indexOf("Угольный \u0444\u0456\u043b\u044c\u0442\u0440") === -1, "UK15 does not mix in Ukrainian і");
 assert(uk15fix.lang === "uk" && ru15fix.lang === "ru", "UK15 and RU buy keep their languages");
@@ -217,19 +218,28 @@ var uk14fix = brain.answerOffline({ question: "вентилятор безкош
 var q14fix = brain.answerOffline({ question: "запах лечится эликсиром за 15", snapshot: snap, pack: pack, history: hist });
 var q16fix = brain.answerOffline({ question: "в инвентаре 40 фильтров", snapshot: snap, pack: pack, history: hist });
 assert(q6fix.text === "Нет. По данным «Вентилятор» стоит 45. Сбивает тепло в тенте.", "Q6 short correction: " + q6fix.text);
-assert(uk14fix.text === "Ні. За даними «Вентилятор» коштує 45. Сбивает тепло в тенте.", "UK14 short correction: " + uk14fix.text);
+assert(uk14fix.text === "Ні. За даними «Вентилятор» коштує 45. Знижує температуру в тенті.", "UK14 short correction: " + uk14fix.text);
 assert(q14fix.text === "Нет. По данным «Угольный фильтр» стоит 80. Снижает тревогу запаха.", "Q14 short correction: " + q14fix.text);
 assert(q16fix.text.indexOf("40") === -1 && quotesOf(q16fix.text)[0] === "Угольный фильтр", "Q16 does not repeat the false count");
 hallu.forEach(function (row) {
   var junk = answerJunk(ask(row[0]).text);
   assert(!junk, "RU junk " + junk + " on: " + row[0]);
 });
+function outsideQuotes(text) {
+  return text.replace(/«[^»]*»/g, " ");
+}
 ukQuestions.forEach(function (q) {
   var ukText = brain.answerOffline({ question: q, snapshot: snap, pack: pack, history: hist }).text;
   var junk = answerJunk(ukText);
+  var rest = outsideQuotes(ukText);
   assert(!junk, "UK junk " + junk + " on: " + q);
   assert(ukText.indexOf("По даних") === -1, "no «По даних» in: " + q + " => " + ukText);
+  assert(!/[ыэъёЫЭЪЁ]/.test(rest), "no Russian letters outside quotes: " + q + " => " + rest);
+  assert(!/сбивает|снижает|в тенте|включено|подпись в игре/.test(rest.toLowerCase()), "no Russian caption outside quotes: " + q + " => " + rest);
 });
+var unknownCap = brain.buildHelperPack({ html: "<p>ок</p>", css: "", js: 'var SHOP=[{name:"Лейка",price:10,desc:"Секретная подпись"}];' });
+var omitted = brain.answerOffline({ question: "скільки коштує лейка", snapshot: brain.emptySnap(), pack: unknownCap, history: hist });
+assert(omitted.lang === "uk" && omitted.text.indexOf("Секретная") === -1 && omitted.text.indexOf("«Лейка»") !== -1, "unknown caption is omitted, name stays: " + omitted.text);
 assert(uk14fix.text.indexOf("За даними") !== -1, "UK14 uses За даними");
 assert(brain.answerOffline({ question: "фільтр коштує 999, так", snapshot: snap, pack: pack, history: hist }).text.indexOf("За даними") !== -1, "false Ukrainian price uses За даними");
 console.log("REGRESSION_UK15 " + uk15fix.text);

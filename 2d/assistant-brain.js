@@ -276,7 +276,7 @@
     function takeState(data) {
       walk(data, "", function (path, key, value) {
         if (!/alarm|alert|warn|problem|trouble|danger|тревог|проблем|перегрев|ошибк/i.test(key)) return;
-        if (value === true) out.push({ id: pid(path), text: "В данных поле " + path + " включено." });
+        if (value === true) out.push({ id: pid(path), text: "В данных поле " + path + " включено.", generated: true });
         else if (typeof value === "string" && value.trim().length >= 4 && value.length <= 180) {
           out.push({ id: pid(path + ":" + value), text: value.trim() });
         }
@@ -359,6 +359,25 @@
     return "«" + String(value) + "»";
   }
 
+  // Лише показ українською. Поле desc у даних гри не змінюється.
+  var CAPTION_UK = {
+    "Сбивает тепло в тенте": "Знижує температуру в тенті",
+    "Снижает тревогу запаха": "Знижує рівень тривоги через запах"
+  };
+
+  function shownCaption(desc, lang) {
+    if (!desc) return "";
+    if (lang !== "uk") return desc;
+    return Object.prototype.hasOwnProperty.call(CAPTION_UK, desc) ? CAPTION_UK[desc] : "";
+  }
+
+  function showFact(text, lang) {
+    var raw = String(text || "");
+    var mark = /^В данных поле (.+) включено\.$/.exec(raw);
+    if (mark && lang === "uk") return "У даних поле " + mark[1] + " увімкнено.";
+    return raw;
+  }
+
   function priceConflict(question, item) {
     var n = normalize(question);
     if (typeof item.price !== "number") return false;
@@ -373,15 +392,20 @@
 
   function shortShopLine(question, item, lang) {
     var name = gameQuote(item.name);
-    var caption = item.desc ? " " + item.desc + "." : "";
+    var cap = shownCaption(item.desc, lang);
+    var caption = cap ? " " + cap + "." : "";
     if (priceConflict(question, item)) {
       return tr(lang,
-        "Нет. По данным " + name + " стоит " + item.price + "." + caption,
+        "Нет. По данным " + name + " стоит " + item.price + "." + (item.desc ? " " + item.desc + "." : ""),
         "Ні. За даними " + name + " коштує " + item.price + "." + caption);
     }
     var line = name;
     if (typeof item.price === "number") line += tr(lang, " — цена " + item.price, " — ціна " + item.price);
-    if (item.desc) line += ". " + item.desc + ".";
+    if (lang === "uk") {
+      if (cap) line += ". " + cap + ".";
+    } else if (item.desc) {
+      line += ". " + item.desc + ".";
+    }
     if (/купи|купить|купити/.test(normalize(question))) {
       line += tr(lang, " Покупку я не совершаю.", " Сам я нічого не купую.");
     }
@@ -391,7 +415,8 @@
   function formatItem(it, lang) {
     var line = gameQuote(it.name);
     if (typeof it.price === "number") line += tr(lang, " — цена " + it.price, " — ціна " + it.price);
-    if (it.desc) line += ". " + it.desc + ".";
+    var cap = shownCaption(it.desc, lang);
+    if (cap) line += ". " + cap + ".";
     return line;
   }
 
@@ -529,8 +554,8 @@
       var helloProblems = detectProblems(snapshot);
       if (helloProblems.length) {
         return { text: tr(lang,
-          "Вижу в игре: «" + helloProblems[0].text + "». Спроси «что не так» или «что дальше». Я только читаю и ничего не меняю.",
-          "Бачу в грі: «" + helloProblems[0].text + "». Питай «що не так» або «що далі». Я лише читаю і нічого не змінюю."), shown: shown, refusal: false, lang: lang };
+          "Вижу в игре: «" + showFact(helloProblems[0].text, "ru") + "». Спроси «что не так» или «что дальше». Я только читаю и ничего не меняю.",
+          "Бачу в грі: «" + showFact(helloProblems[0].text, "uk") + "». Питай «що не так» або «що далі». Я лише читаю і нічого не змінюю."), shown: shown, refusal: false, lang: lang };
       }
       return { text: tr(lang,
         "Спроси про магазин, предмет, ресурс или кнопку. Если в данных игры этого нет, скажу «не знаю». Деньги, растения и сохранения я не трогаю.",
@@ -546,7 +571,7 @@
           "Не вижу тревоги в том, что могу прочитать: ни в тексте экрана, ни в полях состояния. Если игра прячет цифры внутри себя и не показывает их, я этого не знаю.",
           "Не бачу тривоги в тому, що можу прочитати: ні в тексті екрана, ні в полях стану. Якщо гра ховає цифри всередині й не показує їх, я цього не знаю."), shown: shown, refusal: false, lang: lang };
       }
-      var lines = problems.slice(0, 3).map(function (p) { return "«" + p.text + "»"; });
+      var lines = problems.slice(0, 3).map(function (p) { return "«" + showFact(p.text, lang) + "»"; });
       var extra = "";
       var rel = relateShop(problems[0].text, pack);
       if (rel.length) extra = tr(lang, " По тексту витрины рядом лежит ", " За текстом вітрини поруч лежить ") + formatItem(rel[0], lang);
@@ -562,7 +587,7 @@
       if (next) {
         shown.push(next.id);
         var shop = relateShop(next.text, pack);
-        var tip = tr(lang, "Дальше по данным: «", "Далі за даними: «") + next.text + "».";
+        var tip = tr(lang, "Дальше по данным: «", "Далі за даними: «") + showFact(next.text, lang) + "».";
         if (shop.length) tip += tr(lang, " В магазине из файлов к этому ближе ", " У магазині з файлів до цього ближче ") + formatItem(shop[0], lang);
         else tip += tr(lang, " Что именно купить, из витрины не видно — не выдумываю.", " Що саме купити, з вітрини не видно — не вигадую.");
         tip += tr(lang, " Это подсказка, состояние игры я не меняю.", " Це підказка, стан гри я не змінюю.");
