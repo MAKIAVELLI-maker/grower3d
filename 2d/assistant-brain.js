@@ -549,7 +549,7 @@
       var lines = problems.slice(0, 3).map(function (p) { return "«" + p.text + "»"; });
       var extra = "";
       var rel = relateShop(problems[0].text, pack);
-      if (rel.length) extra = tr(lang, " По тексту витрины рядом лежит ", " За текстом вітрини поруч лежить ") + formatItem(rel[0], lang) + ".";
+      if (rel.length) extra = tr(lang, " По тексту витрины рядом лежит ", " За текстом вітрини поруч лежить ") + formatItem(rel[0], lang);
       return { text: tr(lang, "Сейчас в данных игры: ", "Зараз у даних гри: ") + lines.join(". ") + "." + extra + tr(lang, " Я это только показываю, кнопки за тебя не нажимаю.", " Я це лише показую, кнопки за тебе не натискаю."), shown: shown, refusal: false, lang: lang };
     }
 
@@ -563,7 +563,7 @@
         shown.push(next.id);
         var shop = relateShop(next.text, pack);
         var tip = tr(lang, "Дальше по данным: «", "Далі за даними: «") + next.text + "».";
-        if (shop.length) tip += tr(lang, " В магазине из файлов к этому ближе ", " У магазині з файлів до цього ближче ") + formatItem(shop[0], lang) + ".";
+        if (shop.length) tip += tr(lang, " В магазине из файлов к этому ближе ", " У магазині з файлів до цього ближче ") + formatItem(shop[0], lang);
         else tip += tr(lang, " Что именно купить, из витрины не видно — не выдумываю.", " Що саме купити, з вітрини не видно — не вигадую.");
         tip += tr(lang, " Это подсказка, состояние игры я не меняю.", " Це підказка, стан гри я не змінюю.");
         return { text: tip, shown: shown, refusal: false, lang: lang };
