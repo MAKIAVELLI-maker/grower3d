@@ -1,20 +1,21 @@
-/* ТЕСТОВАЯ оболочка входа «Жизнь Гровера 2D» (v8test). Код игры не хранится в репозитории — он загружается из приватного хранилища (game/2d/v8test/) после входа и проверки списка. */
+/* ТЕСТОВАЯ оболочка входа «Жизнь Гровера 2D» (v8test2). Код игры не хранится в репозитории — он загружается из приватного хранилища (game/2d/<версия>/) после входа и проверки списка. */
 (function () {
   "use strict";
 
   const SUPABASE_URL = "https://miyaeplmsbrbgbflwqvq.supabase.co";
   const SUPABASE_ANON_KEY = "sb_publishable_7l0U-Dnwc3AdOTFnOz7ZtA_BGzbhu3I";
   const BUCKET = "game";
-  // ТЕСТОВАЯ оболочка: файлы игры ТОЛЬКО из game/2d/v8test/ (указатель — 2d-test/version.json). Отката на 2d/ или v7 нет: нет файла — ошибка.
-  let GAME_DIR = "2d/v8test/";
+  // ТЕСТОВАЯ оболочка: файлы игры ТОЛЬКО из тестовых папок game/2d/v8test*/ (указатель — 2d-test/version.json). Отката на 2d/ или v7 нет: нет файла — ошибка.
+  const TEST_VERSIONS = ["v8test", "v8test2"];
+  let GAME_DIR = "2d/v8test2/";
   async function gameFiles() {
     let ver = "";
     try {
       const r = await fetch(new URL("version.json", window.location.href).href + "?t=" + Date.now(), { cache: "no-store" });
       if (r.ok) { const j = await r.json(); ver = (j && j.version) || ""; }
     } catch (_) {}
-    if (ver !== "v8test") throw new Error("Тестовая версия не найдена (version.json).");
-    GAME_DIR = "2d/v8test/";
+    if (TEST_VERSIONS.indexOf(ver) < 0) throw new Error("Тестовая версия не найдена (version.json).");
+    GAME_DIR = "2d/" + ver + "/";
     return { html: GAME_DIR + "index.html", css: GAME_DIR + "style.css", js: GAME_DIR + "game.js" };
   }
 
