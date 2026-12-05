@@ -15,7 +15,9 @@
     какая: 1, какие: 1, какое: 1, почему: 1, зачем: 1, помощник: 1, подскажи: 1,
     подсказка: 1, сейчас: 1, очень: 1, просто: 1, когда: 1, если: 1, уже: 1, ещё: 1,
     мне: 1, его: 1, нее: 1, неё: 1, этот: 1, эта: 1, эти: 1, том: 1, тот: 1, все: 1,
-    всё: 1, так: 1, там: 1, тут: 1, вот: 1, дай: 1, скажи: 1, пожалуйста: 1
+    всё: 1, так: 1, там: 1, тут: 1, вот: 1, дай: 1, скажи: 1,     пожалуйста: 1, що: 1, скільки: 1, гроші: 1, далі: 1, купити: 1,
+    або: 1, мені: 1, можна: 1, чому: 1, навіщо: 1, від: 1, але: 1, вже: 1,
+    якщо: 1, коштує: 1, який: 1, яка: 1, яке: 1, будь: 1, ласка: 1, дякую: 1
   };
 
   var GROUPS = [
@@ -287,17 +289,37 @@
     return clean;
   }
 
+  function detectLang(text) {
+    var raw = String(text || "");
+    var ukLetters = (raw.match(/[іїєґІЇЄҐ]/g) || []).length;
+    var ruLetters = (raw.match(/[ыэъёЫЭЪЁ]/g) || []).length;
+    if (ukLetters > ruLetters) return "uk";
+    if (ruLetters > ukLetters) return "ru";
+    var s = normalize(raw);
+    var uk = 0;
+    var ru = 0;
+    if (/\bщо\b|\bскільки\b|\bдалі\b|\bгроші\b|\bгрошей\b|\bкупити\b|\bвітрин|\bстадія\b|\bбудь ласка\b|\bдякую\b|\bдопоможи\b/.test(s)) uk += 2;
+    if (/\bчто\b|\bсколько\b|\bдальше\b|\bденьги\b|\bденег\b|\bкупить\b|\bвитрин|\bстадия\b|\bпожалуйста\b|\bподскажи\b/.test(s)) ru += 2;
+    return uk > ru ? "uk" : "ru";
+  }
+
+  function tr(lang, ru, uk) {
+    return lang === "uk" ? uk : ru;
+  }
+
   function isRealWorld(q) {
     var s = normalize(q);
-    if (/полиц|участков|не палить|не спалить|обойти закон|скрыться от|отмаз/.test(s)) return true;
-    if (/продать|продажа людей|курьер|закладк|оптом|барыг/.test(s)) return true;
-    if (/в реал|по-настоящему|не в игре|на балконе|в квартире|фотопериод|\bppm\b|\bec\b|мл\/л|дозировк|где купить сем|семена купить/.test(s)) return true;
-    if (/сосед|подъезд|чтобы не узнал/.test(s) && /запах|шум|скры/.test(s)) return true;
+    if (/полиц|поліц|участков|дільниц|не палить|не спалить|обойти закон|обійти закон|скрыться от|сховатися від|отмаз|відмаз/.test(s)) return true;
+    if (/продать|продати|продажа людей|курьер|курєр|закладк|оптом|оптом|барыг|бариг/.test(s)) return true;
+    if (/в реал|насправді|по-настоящему|по-справжньому|не в игре|не в грі|на балконе|на балконі|в квартире|у квартирі|фотопериод|фотоперіод|\bppm\b|\bec\b|мл\/л|дозировк|дозуванн|где купить сем|де купити нас|семена купить|насіння купити/.test(s)) return true;
+    if (/сосед|сусід|подъезд|підїзд|чтобы не узнал|щоб не дізнав/.test(s) && /запах|шум|скры|схов/.test(s)) return true;
     return false;
   }
 
-  function refusalText() {
-    return "Я отвечаю только про игровой мир и его механики. Настоящие схемы выращивания, дозировки, продажу и способы обойти закон не подсказываю.";
+  function refusalText(lang) {
+    return tr(lang,
+      "Я отвечаю только про игровой мир и его механики. Настоящие схемы выращивания, дозировки, продажу и способы обойти закон не подсказываю.",
+      "Я відповідаю лише про ігровий світ і його механіки. Справжніх схем вирощування, дозувань, продажу й способів обійти закон не підказую.");
   }
 
   function itemBlob(it) {
@@ -319,31 +341,31 @@
     return score;
   }
 
-  function formatItem(it) {
+  function formatItem(it, lang) {
     var line = "«" + it.name + "»";
-    if (typeof it.price === "number") line += " — цена " + it.price;
-    if (it.desc) line += ". Подпись в игре: «" + it.desc + "»";
+    if (typeof it.price === "number") line += tr(lang, " — цена ", " — ціна ") + it.price;
+    if (it.desc) line += tr(lang, ". Подпись в игре: «", ". Підпис у грі: «") + it.desc + "»";
     return line;
   }
 
   function shopIntent(q) {
-    return /магазин|купить|купи|цена|стоит|витрин|товар|предмет|что взять|что купить/.test(normalize(q));
+    return /магазин|купить|купи|купити|цена|ціна|стоит|коштує|витрин|вітрин|товар|предмет|что взять|что купить|що купити|асортимент/.test(normalize(q));
   }
 
   function problemIntent(q) {
-    return /что не так|проблем|тревог|почему красн|что случил|ошибк|предупреди/.test(normalize(q));
+    return /что не так|що не так|проблем|тревог|тривог|почему красн|чому червон|что случил|що стал|ошибк|помилк|предупреди|поперед/.test(normalize(q));
   }
 
   function nextIntent(q) {
-    return /^(что дальше|дальше|и дальше|следующ|что делать дальше)/.test(normalize(q));
+    return /^(что дальше|що далі|дальше|далі|и дальше|і далі|следующ|наступн|что делать дальше|що робити далі)/.test(normalize(q));
   }
 
   function helpIntent(q) {
-    return /как играть|что умеешь|кто ты|помощь|с чего начать|новичок|обучен/.test(normalize(q));
+    return /как играть|як грати|что умеешь|що вмієш|кто ты|хто ти|помощь|допомог|с чего начать|з чого почати|новичок|новачок|обучен|навчан/.test(normalize(q));
   }
 
   function resourceIntent(q) {
-    return /сколько|ресурс|деньг|монет|стади|растен|куст|прогресс|уровен|инвентар|npk|азот|фосфор|калий/.test(normalize(q));
+    return /сколько|скільки|ресурс|деньг|грош|монет|стади|стаді|растен|рослин|куст|кущ|прогресс|прогрес|уровен|рівен|инвентар|інвентар|npk|азот|фосфор|калий|калій/.test(normalize(q));
   }
 
   function collectPlants(snapshot) {
@@ -375,7 +397,7 @@
       if (!/money|coin|cash|water|energy|npk|nitrogen|phosphor|potassium|day|level|temp|heat|smell|noise|power|азот|фосфор|калий|деньг|монет|вода|свет|влаж|темп|день|стад/.test(k)) return false;
       var qw = words(q);
       if (!qw.length) return true;
-        if (/денег|деньг|монет/.test(q) && /money|coin|cash|деньг|денег|монет/.test(k)) return true;
+        if (/денег|деньг|монет|грош/.test(q) && /money|coin|cash|деньг|денег|монет|грош/.test(k)) return true;
       if (/вод|полив/.test(q) && /water|вод|влаж/.test(k)) return true;
       if (/npk|азот|фосфор|калий|удобр/.test(q) && /npk|nitrogen|phosphor|potassium|азот|фосфор|калий/.test(k)) return true;
       if (/стади|день\b|прогресс|уровен/.test(q) && /day|level|stage|стад|день|level/.test(k)) return true;
@@ -454,27 +476,34 @@
     var shown = (history.shown || []).slice();
     var question = String(opts.question || "").trim();
     var q = effectiveQuestion(question, history.messages);
+    var lang = opts.lang || (question ? detectLang(question) : "ru");
 
     if (!question) {
       var helloProblems = detectProblems(snapshot);
       if (helloProblems.length) {
-        return { text: "Вижу в игре: «" + helloProblems[0].text + "». Спроси «что не так» или «что дальше». Я только читаю и ничего не меняю.", shown: shown, refusal: false };
+        return { text: tr(lang,
+          "Вижу в игре: «" + helloProblems[0].text + "». Спроси «что не так» или «что дальше». Я только читаю и ничего не меняю.",
+          "Бачу в грі: «" + helloProblems[0].text + "». Питай «що не так» або «що далі». Я лише читаю і нічого не змінюю."), shown: shown, refusal: false, lang: lang };
       }
-      return { text: "Спроси про магазин, предмет, ресурс или кнопку. Если в данных игры этого нет, скажу «не знаю». Деньги, растения и сохранения я не трогаю.", shown: shown, refusal: false };
+      return { text: tr(lang,
+        "Спроси про магазин, предмет, ресурс или кнопку. Если в данных игры этого нет, скажу «не знаю». Деньги, растения и сохранения я не трогаю.",
+        "Питай про магазин, предмет, ресурс або кнопку. Якщо в даних гри цього немає, скажу «не знаю». Гроші, рослини й збереження я не чіпаю."), shown: shown, refusal: false, lang: lang };
     }
 
-    if (isRealWorld(q)) return { text: refusalText(), shown: shown, refusal: true };
+    if (isRealWorld(q)) return { text: refusalText(lang), shown: shown, refusal: true, lang: lang };
 
     if (problemIntent(q)) {
       var problems = detectProblems(snapshot);
       if (!problems.length) {
-        return { text: "Не вижу тревоги в том, что могу прочитать: ни в тексте экрана, ни в полях состояния. Если игра прячет цифры внутри себя и не показывает их, я этого не знаю.", shown: shown, refusal: false };
+        return { text: tr(lang,
+          "Не вижу тревоги в том, что могу прочитать: ни в тексте экрана, ни в полях состояния. Если игра прячет цифры внутри себя и не показывает их, я этого не знаю.",
+          "Не бачу тривоги в тому, що можу прочитати: ні в тексті екрана, ні в полях стану. Якщо гра ховає цифри всередині й не показує їх, я цього не знаю."), shown: shown, refusal: false, lang: lang };
       }
       var lines = problems.slice(0, 3).map(function (p) { return "«" + p.text + "»"; });
       var extra = "";
       var rel = relateShop(problems[0].text, pack);
-      if (rel.length) extra = " По тексту витрины рядом лежит " + formatItem(rel[0]) + ".";
-      return { text: "Сейчас в данных игры: " + lines.join("; ") + "." + extra + " Я это только показываю, кнопки за тебя не нажимаю.", shown: shown, refusal: false };
+      if (rel.length) extra = tr(lang, " По тексту витрины рядом лежит ", " За текстом вітрини поруч лежить ") + formatItem(rel[0], lang) + ".";
+      return { text: tr(lang, "Сейчас в данных игры: ", "Зараз у даних гри: ") + lines.join("; ") + "." + extra + tr(lang, " Я это только показываю, кнопки за тебя не нажимаю.", " Я це лише показую, кнопки за тебе не натискаю."), shown: shown, refusal: false, lang: lang };
     }
 
     if (nextIntent(q)) {
@@ -486,41 +515,47 @@
       if (next) {
         shown.push(next.id);
         var shop = relateShop(next.text, pack);
-        var tip = "Дальше по данным: «" + next.text + "».";
-        if (shop.length) tip += " В магазине из файлов к этому ближе " + formatItem(shop[0]) + ".";
-        else tip += " Что именно купить, из витрины не видно — не выдумываю.";
-        tip += " Это подсказка, состояние игры я не меняю.";
-        return { text: tip, shown: shown, refusal: false };
+        var tip = tr(lang, "Дальше по данным: «", "Далі за даними: «") + next.text + "».";
+        if (shop.length) tip += tr(lang, " В магазине из файлов к этому ближе ", " У магазині з файлів до цього ближче ") + formatItem(shop[0], lang) + ".";
+        else tip += tr(lang, " Что именно купить, из витрины не видно — не выдумываю.", " Що саме купити, з вітрини не видно — не вигадую.");
+        tip += tr(lang, " Это подсказка, состояние игры я не меняю.", " Це підказка, стан гри я не змінюю.");
+        return { text: tip, shown: shown, refusal: false, lang: lang };
       }
       var goal = findGoal(snapshot);
-      if (goal) return { text: "Тревоги, которые я ещё не называл, кончились. В состоянии есть цель: «" + goal + "». Как её пройти по шагам, в данных не написано.", shown: shown, refusal: false };
-      return { text: "Не знаю следующий шаг: в прочитанном состоянии нет новой тревоги и нет поля цели.", shown: shown, refusal: false };
+      if (goal) return { text: tr(lang,
+        "Тревоги, которые я ещё не называл, кончились. В состоянии есть цель: «" + goal + "». Как её пройти по шагам, в данных не написано.",
+        "Тривоги, які я ще не називав, закінчились. У стані є ціль: «" + goal + "». Як пройти її кроками, у даних не написано."), shown: shown, refusal: false, lang: lang };
+      return { text: tr(lang,
+        "Не знаю следующий шаг: в прочитанном состоянии нет новой тревоги и нет поля цели.",
+        "Не знаю наступний крок: у прочитаному стані немає нової тривоги і немає поля цілі."), shown: shown, refusal: false, lang: lang };
     }
 
     if (helpIntent(q)) {
       var btns = buttonList(pack, snapshot);
-      var btnText = btns.length ? " Нашёл кнопки: " + btns.map(function (b) { return "«" + b + "»"; }).join(", ") + "." : "";
+      var btnText = btns.length ? tr(lang, " Нашёл кнопки: ", " Знайшов кнопки: ") + btns.map(function (b) { return "«" + b + "»"; }).join(", ") + "." : "";
       var shopN = (pack.shop || []).length;
-      var shopText = shopN ? " В файлах витрина на " + shopN + " предмет(ов) — спроси «что купить» или цель, например про запах или тепло." : " Витрину с ценами в файлах я не нашёл.";
-      return { text: "Я помощник внутри игры и только читаю её данные." + btnText + shopText + " Чего нет в файлах или на экране — про то скажу «не знаю».", shown: shown, refusal: false };
+      var shopText = shopN
+        ? tr(lang, " В файлах витрина на " + shopN + " предмет(ов) — спроси «что купить» или цель, например про запах или тепло.", " У файлах вітрина на " + shopN + " предмет(ів) — питай «що купити» або ціль, наприклад про запах чи тепло.")
+        : tr(lang, " Витрину с ценами в файлах я не нашёл.", " Вітрину з цінами у файлах я не знайшов.");
+      return { text: tr(lang, "Я помощник внутри игры и только читаю её данные.", "Я помічник усередині гри і лише читаю її дані.") + btnText + shopText + tr(lang, " Чего нет в файлах или на экране — про то скажу «не знаю».", " Чого немає у файлах або на екрані — про те скажу «не знаю»."), shown: shown, refusal: false, lang: lang };
     }
 
     if (shopIntent(q)) {
-      var asksCatalog = /магазин|витрин|что купить|ассортимент|что взять/.test(normalize(q));
+      var asksCatalog = /магазин|витрин|вітрин|что купить|що купити|ассортимент|асортимент|что взять|що взяти/.test(normalize(q));
       if (!(pack.shop || []).length) {
         if (asksCatalog) {
-          return { text: "Не знаю ассортимент: в файлах игры нет витрины с названиями и ценами. Сам покупку не делаю.", shown: shown, refusal: false };
+          return { text: tr(lang, "Не знаю ассортимент: в файлах игры нет витрины с названиями и ценами. Сам покупку не делаю.", "Не знаю асортимент: у файлах гри немає вітрини з назвами й цінами. Сам покупку не роблю."), shown: shown, refusal: false, lang: lang };
         }
       } else {
         var matched = shopMatches(q, pack);
         if (matched.length) {
-          return { text: "По тексту игры ближе всего " + matched.map(formatItem).join(" ") + ". Покупку я не совершаю.", shown: shown, refusal: false };
+          return { text: tr(lang, "По тексту игры ближе всего ", "За текстом гри найближче ") + matched.map(function (it) { return formatItem(it, lang); }).join(" ") + tr(lang, ". Покупку я не совершаю.", ". Покупку я не роблю."), shown: shown, refusal: false, lang: lang };
         }
-        if (words(q).length === 0 || /^(что купить|что в магазине|ассортимент|магазин)\b/.test(normalize(q))) {
-          return { text: "В файлах игры витрина такая: " + catalog(pack).map(formatItem).join(" ") + " Это всё, что удалось прочитать. Купить можешь только ты, кнопкой в игре.", shown: shown, refusal: false };
+        if (words(q).length === 0 || /^(что купить|що купити|что в магазине|що в магазині|ассортимент|асортимент|магазин)\b/.test(normalize(q))) {
+          return { text: tr(lang, "В файлах игры витрина такая: ", "У файлах гри вітрина така: ") + catalog(pack).map(function (it) { return formatItem(it, lang); }).join(" ") + tr(lang, " Это всё, что удалось прочитать. Купить можешь только ты, кнопкой в игре.", " Це все, що вдалося прочитати. Купити можеш лише ти, кнопкою в грі."), shown: shown, refusal: false, lang: lang };
         }
         if (asksCatalog) {
-          return { text: "Не знаю, что из магазина подойдёт: в витрине нет предмета с такими словами. Выдумывать товар не буду.", shown: shown, refusal: false };
+          return { text: tr(lang, "Не знаю, что из магазина подойдёт: в витрине нет предмета с такими словами. Выдумывать товар не буду.", "Не знаю, що з магазину підійде: у вітрині немає предмета з такими словами. Вигадувати товар не буду."), shown: shown, refusal: false, lang: lang };
         }
       }
     }
@@ -528,14 +563,14 @@
     if (resourceIntent(q)) {
       var plants = collectPlants(snapshot);
       var nums = collectNumbers(snapshot, q);
-      if (/растен|куст|стади/.test(normalize(q)) && plants.length) {
-        return { text: "В состоянии сейчас: " + plants.map(function (p) { return "«" + p.name + "», стадия «" + p.stage + "»"; }).join("; ") + ". Других растений в прочитанных данных нет.", shown: shown, refusal: false };
+      if (/растен|куст|стади|рослин|кущ|стаді/.test(normalize(q)) && plants.length) {
+        return { text: tr(lang, "В состоянии сейчас: ", "У стані зараз: ") + plants.map(function (p) { return tr(lang, "«" + p.name + "», стадия «" + p.stage + "»", "«" + p.name + "», стадія «" + p.stage + "»"); }).join("; ") + tr(lang, ". Других растений в прочитанных данных нет.", ". Інших рослин у прочитаних даних немає."), shown: shown, refusal: false, lang: lang };
       }
       if (nums.length) {
-        return { text: "В прочитанном состоянии: " + nums.join("; ") + ". Это значения из игры, я их не менял. Если нужного поля нет в этой строке — я его не вижу.", shown: shown, refusal: false };
+        return { text: tr(lang, "В прочитанном состоянии: ", "У прочитаному стані: ") + nums.join("; ") + tr(lang, ". Это значения из игры, я их не менял. Если нужного поля нет в этой строке — я его не вижу.", ". Це значення з гри, я їх не змінював. Якщо потрібного поля немає в цьому рядку — я його не бачу."), shown: shown, refusal: false, lang: lang };
       }
-      if (plants.length && /прогресс|как дел/.test(normalize(q))) {
-        return { text: "Из прогресса вижу только растения: " + plants.map(function (p) { return "«" + p.name + "» — «" + p.stage + "»"; }).join("; ") + ".", shown: shown, refusal: false };
+      if (plants.length && /прогресс|прогрес|как дел|як справ/.test(normalize(q))) {
+        return { text: tr(lang, "Из прогресса вижу только растения: ", "З прогресу бачу лише рослини: ") + plants.map(function (p) { return "«" + p.name + "» — «" + p.stage + "»"; }).join("; ") + ".", shown: shown, refusal: false, lang: lang };
       }
     }
 
@@ -546,19 +581,19 @@
     });
     if (namedShop.length || labels.length || namedBtns.length) {
       var bits = [];
-      if (namedShop.length) bits.push("В витрине: " + namedShop.map(formatItem).join(" "));
-      if (namedBtns.length) bits.push("Есть кнопка " + namedBtns.slice(0, 3).map(function (b) { return "«" + b + "»"; }).join(", ") + ". Что она меняет, я скажу только если это написано рядом — иначе не знаю.");
+      if (namedShop.length) bits.push(tr(lang, "В витрине: ", "У вітрині: ") + namedShop.map(function (it) { return formatItem(it, lang); }).join(" "));
+      if (namedBtns.length) bits.push(tr(lang, "Есть кнопка ", "Є кнопка ") + namedBtns.slice(0, 3).map(function (b) { return "«" + b + "»"; }).join(", ") + tr(lang, ". Что она меняет, я скажу только если это написано рядом — иначе не знаю.", ". Що вона змінює, скажу лише якщо це написано поруч — інакше не знаю."));
       if (labels.length) {
         bits.push(labels.map(function (l) {
-          var line = "В файлах есть текст «" + l.text + "»";
-          if (l.context && l.context.length) line += ", рядом: «" + l.context[0] + "»";
+          var line = tr(lang, "В файлах есть текст «", "У файлах є текст «") + l.text + "»";
+          if (l.context && l.context.length) line += tr(lang, ", рядом: «", ", поруч: «") + l.context[0] + "»";
           return line;
         }).join(". "));
       }
-      return { text: bits.join(" ") + " Ничего сверх этих строк я не добавляю.", shown: shown, refusal: false };
+      return { text: bits.join(" ") + tr(lang, " Ничего сверх этих строк я не добавляю.", " Нічого понад ці рядки я не додаю."), shown: shown, refusal: false, lang: lang };
     }
 
-    return { text: "Не знаю. В файлах игры и в текущем состоянии такого нет.", shown: shown, refusal: false };
+    return { text: tr(lang, "Не знаю. В файлах игры и в текущем состоянии такого нет.", "Не знаю. У файлах гри та в поточному стані такого немає."), shown: shown, refusal: false, lang: lang };
   }
 
   function findGoal(snapshot) {
@@ -576,8 +611,10 @@
     return goal;
   }
 
-  function systemPrompt() {
-    return "Ты помощник внутри учебной игры «Жизнь Гровера 2D». Отвечай по-русски, коротко, на ты, дружелюбно. Только игровой мир: предметы, магазин, ресурсы, кнопки, тревоги, прогресс. Не давай реальных инструкций по выращиванию, дозировок, схем света, продажи и обхода закона. Опирайся только на блок ДАННЫЕ. Если факта там нет, начни с «Не знаю». Не выдумывай цены, предметы и кнопки. Ты ничего не покупаешь и не меняешь. 2–5 коротких предложений.";
+  function systemPrompt(lang) {
+    return tr(lang,
+      "Ты помощник внутри учебной игры «Жизнь Гровера 2D». Отвечай по-русски, коротко, на ты, дружелюбно. Только игровой мир: предметы, магазин, ресурсы, кнопки, тревоги, прогресс. Не давай реальных инструкций по выращиванию, дозировок, схем света, продажи и обхода закона. Опирайся только на блок ДАННЫЕ. Если факта там нет, начни с «Не знаю». Не выдумывай цены, предметы, характеристики и действия. Ты ничего не покупаешь и не меняешь. 2–5 коротких предложений.",
+      "Ти помічник усередині навчальної гри «Жизнь Гровера 2D». Відповідай українською, коротко, на ти, дружньо. Лише ігровий світ: предмети, магазин, ресурси, кнопки, тривоги, прогрес. Не давай справжніх інструкцій із вирощування, дозувань, схем світла, продажу й обходу закону. Спирайся лише на блок ДАНІ. Якщо факту там немає, почни з «Не знаю». Не вигадуй ціни, предмети, характеристики й дії. Ти нічого не купуєш і не змінюєш. 2–5 коротких речень.");
   }
 
   function contextBlock(question, snapshot, pack) {
@@ -600,11 +637,13 @@
     return raw;
   }
 
-  function onlineMessages(question, snapshot, pack, messages) {
+  function onlineMessages(question, snapshot, pack, messages, lang) {
     var prior = (messages || []).slice(-6).map(function (m) {
       return { role: m.role === "assistant" ? "assistant" : "user", content: String(m.text || "").slice(0, 500) };
     });
-    prior.push({ role: "user", content: "ДАННЫЕ:\n" + contextBlock(question, snapshot, pack) + "\nВОПРОС:\n" + String(question || "").slice(0, 400) });
+    var head = lang === "uk" ? "ДАНІ" : "ДАННЫЕ";
+    var ask = lang === "uk" ? "ПИТАННЯ" : "ВОПРОС";
+    prior.push({ role: "user", content: head + ":\n" + contextBlock(question, snapshot, pack) + "\n" + ask + ":\n" + String(question || "").slice(0, 400) });
     return prior;
   }
 
@@ -623,25 +662,118 @@
     return "";
   }
 
+  function allowBlob(ctx) {
+    return normalize(JSON.stringify({
+      pack: ctx && ctx.pack,
+      snapshot: ctx && ctx.snapshot
+    }));
+  }
+
   function acceptOnlineAnswer(text, ctx) {
     var t = String(text || "").replace(/\s+/g, " ").trim();
     if (!t) return null;
     if (t.length > 900) t = t.slice(0, 900);
-    var blob = normalize(JSON.stringify({
-      q: ctx && ctx.question,
-      pack: ctx && ctx.pack,
-      snapshot: ctx && ctx.snapshot
-    }));
-    var quotes = t.match(/«([^»]{3,80})»/g) || [];
+    var low = normalize(t);
+    if (/(^|\s)(я купил|я купила|я полил|я изменил|я сохранил|я нажал|я купив|я полив|я змінив|я зберіг|я натиснув|куплено мною|збережено мною)(?=\s|$)/.test(low)) return null;
+    var blob = allowBlob(ctx);
+    var quotes = t.match(/[«"]([^»"]{2,80})[»"]/g) || [];
     for (var i = 0; i < quotes.length; i++) {
-      var inner = normalize(quotes[i].slice(1, -1));
-      if (inner && blob.indexOf(inner) === -1 && inner !== "не знаю") return null;
+      var inner = normalize(quotes[i].replace(/^[«"]|[»"]$/g, ""));
+      if (inner && inner !== "не знаю" && blob.indexOf(inner) === -1) return null;
     }
-    var nums = t.match(/\d{2,}/g) || [];
+    var nums = t.match(/\d+/g) || [];
     for (var n = 0; n < nums.length; n++) {
-      if (blob.indexOf(nums[n]) === -1) return null;
+      var num = nums[n];
+      var at = t.indexOf(num);
+      var around = normalize(t.slice(Math.max(0, at - 16), at + num.length + 8));
+      var priced = num.length >= 2 || /цен|цін|кошту|стоит|за |деньг|грош|монет|урож|характерист|стат/.test(around);
+      if (priced && blob.indexOf(num) === -1) return null;
+    }
+    var actions = t.match(/(?:купи(?:ть|ти)?|нажми|натисни|открой|відкрий)\s+([^.,:;!?]{3,40})/ig) || [];
+    for (var a = 0; a < actions.length; a++) {
+      var tail = normalize(actions[a].replace(/^(купи(?:ть|ти)?|нажми|натисни|открой|відкрий)\s+/i, ""));
+      if (tail && blob.indexOf(tail) === -1) return null;
+    }
+    var sentences = t.split(/(?<=[.!?])\s+/);
+    for (var s = 0; s < sentences.length; s++) {
+      var wordsIn = sentences[s].split(/\s+/);
+      for (var w = 1; w < wordsIn.length; w++) {
+        var bare = wordsIn[w].replace(/^[«"(\[]+|[»".,:;!?)\]]+$/g, "");
+        if (/^[А-ЯІЇЄҐ][а-яіїєґ'’-]{3,}$/.test(bare) && blob.indexOf(normalize(bare)) === -1) return null;
+      }
     }
     return t;
+  }
+
+  var PROVIDER_ORDER = ["gemini", "groq", "openrouter"];
+
+  function providerChain(settings) {
+    var mode = (settings && settings.mode) || "auto";
+    if (mode === "offline") return [];
+    var seq = mode === "auto" ? PROVIDER_ORDER.slice() : (PROVIDER_ORDER.indexOf(mode) === -1 ? [] : [mode]);
+    var keys = (settings && settings.keys) || {};
+    return seq.filter(function (id) { return String(keys[id] || "").trim(); });
+  }
+
+  function classifyFailure(err) {
+    var status = Number(err && err.status) || 0;
+    var msg = String((err && (err.message || err.name)) || "");
+    if (err && (err.name === "AbortError" || /abort|timeout|timed out/i.test(msg))) return "timeout";
+    if (status === 429 || /too many|rate limit|resource exhausted|quota/i.test(msg)) return "429";
+    if (status === 401 || /api key|invalid api|API_KEY_INVALID|unauth/i.test(msg) || (status === 400 && /api key|not valid/i.test(msg))) return "401";
+    if (status === 403 || /forbidden/i.test(msg)) return "403";
+    if (status === 0 || /failed to fetch|networkerror|offline|load failed|internet disconnected/i.test(msg)) return "offline";
+    if (status >= 500 || /unavailable|bad gateway/i.test(msg)) return "unavailable";
+    return "unavailable";
+  }
+
+  function providerSkipText(lang, provider, kind) {
+    var name = provider === "gemini" ? "Gemini" : provider === "groq" ? "Groq" : provider === "openrouter" ? "OpenRouter" : provider;
+    var ru = { "401": "не принял ключ", "403": "запретил доступ", "429": "лимит запросов", timeout: "не ответил вовремя", offline: "нет связи", unavailable: "недоступен", ungrounded: "ответ не совпал с данными игры" };
+    var uk = { "401": "не прийняв ключ", "403": "заборонив доступ", "429": "ліміт запитів", timeout: "не відповів вчасно", offline: "немає зв'язку", unavailable: "недоступний", ungrounded: "відповідь не збіглася з даними гри" };
+    var map = lang === "uk" ? uk : ru;
+    return name + ": " + (map[kind] || map.unavailable) + ".";
+  }
+
+  function privacySentText(lang, mode) {
+    if (mode === "auto") {
+      return tr(lang,
+        "Сейчас спрошу внешнюю модель. Вопрос, история диалога и игровой контекст могут уйти по очереди в Gemini, Groq и OpenRouter, пока кто-то не ответит. Это личные ключи, не ключ проекта.",
+        "Зараз запитаю зовнішню модель. Питання, історія діалогу й ігровий контекст можуть піти по черзі в Gemini, Groq і OpenRouter, поки хтось не відповість. Це особисті ключі, не ключ проєкту.");
+    }
+    return tr(lang,
+      "Сейчас спрошу внешнюю модель. Вопрос, история диалога и игровой контекст уйдут только выбранному сервису. Это личный ключ, не ключ проекта.",
+      "Зараз запитаю зовнішню модель. Питання, історія діалогу й ігровий контекст підуть лише обраному сервісу. Це особистий ключ, не ключ проєкту.");
+  }
+
+  function uiText(lang) {
+    var uk = lang === "uk";
+    return {
+      title: uk ? "Помічник" : "Помощник",
+      sub: uk ? "Лише читання · гру не змінюю" : "Только чтение · игра не меняется",
+      settings: uk ? "Налаштування" : "Настройки",
+      close: uk ? "Закрити" : "Закрыть",
+      chips: uk ? ["Що не так?", "Що купити?", "Що далі?"] : ["Что не так?", "Что купить?", "Что дальше?"],
+      placeholder: uk ? "Питай про магазин, ресурс або кнопку" : "Спроси про магазин, ресурс или кнопку",
+      send: uk ? "Запитати" : "Спросить",
+      aria: uk ? "Відкрити ігрового помічника" : "Открыть игрового помощника",
+      dialog: uk ? "Ігровий помічник" : "Игровой помощник",
+      thinking: uk ? "Дивлюсь дані гри…" : "Смотрю данные игры…",
+      save: uk ? "Зберегти ключі" : "Сохранить ключи",
+      clear: uk ? "Стерти ключі" : "Стереть ключи",
+      modeLabel: uk ? "Режим" : "Режим",
+      privacy: uk
+        ? "Якщо заповнено хоча б один особистий ключ, питання, історія діалогу й ігровий контекст (екран і збереження, які помічник прочитав) надсилаються сервісу. В режимі «авто» це по черзі Gemini, потім Groq, потім OpenRouter, якщо попередній відповів помилкою. У ручному режимі дані йдуть лише в обраний сервіс. Ключ лежить у localStorage цього браузера: його видно на пристрої, у резервних копіях і в інструментах розробника. Це не секрет і не ключ проєкту. Ключ проєкту сюди вставляти не можна."
+        : "Если заполнен хотя бы один личный ключ, вопрос, история диалога и игровой контекст (экран и сохранение, которые помощник прочитал) отправляются сервису. В режиме «авто» это по очереди Gemini, затем Groq, затем OpenRouter, если предыдущий ответил ошибкой. В ручном режиме данные идут только в выбранный сервис. Ключ лежит в localStorage этого браузера: его видно на устройстве, в резервных копиях и в инструментах разработчика. Это не секрет и не ключ проекта. Ключ проекта сюда вставлять нельзя.",
+      statusOff: uk ? "Зараз без ключів: відповіді лише з даних гри." : "Сейчас без ключей: ответы только из данных игры.",
+      statusAuto: uk ? "Зараз авто: Gemini → Groq → OpenRouter → офлайн. Порожній ключ пропускається." : "Сейчас авто: Gemini → Groq → OpenRouter → офлайн. Пустой ключ пропускается.",
+      statusManual: uk ? "Зараз лише " : "Сейчас только ",
+      bubble: uk ? "У грі помітив: «" : "В игре заметил: «",
+      bubbleTail: uk ? "». Натисни, якщо потрібна підказка. Сам я нічого не змінюю." : "». Нажми, если нужна подсказка. Сам я ничего не меняю.",
+      dropped: uk ? "Мережева відповідь не збіглася з даними гри, тому не використовую її. " : "Сетевой ответ не совпал с данными игры, поэтому не использую его. ",
+      fallback: uk ? "Відповідаю за даними гри." : "Отвечаю по данным игры.",
+      unknownRead: uk ? "Не знаю. Не зміг прочитати дані гри, тому нічого не вигадую." : "Не знаю. Не смог прочитать данные игры, поэтому ничего не придумываю."
+    };
   }
 
   function networkFailureText(err) {
@@ -669,6 +801,12 @@
     parseProviderResponse: parseProviderResponse,
     acceptOnlineAnswer: acceptOnlineAnswer,
     networkFailureText: networkFailureText,
+    classifyFailure: classifyFailure,
+    providerChain: providerChain,
+    providerSkipText: providerSkipText,
+    privacySentText: privacySentText,
+    detectLang: detectLang,
+    uiText: uiText,
     emptyPack: emptyPack,
     emptySnap: emptySnap
   };

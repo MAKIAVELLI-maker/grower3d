@@ -25,6 +25,7 @@
   var history = loadHistory();
   var busy = false;
   var root, logEl, panel, bubble, launchBtn, inputEl, statusEl;
+  var applyLang = function (lang) { settings.uiLang = lang === "uk" ? "uk" : "ru"; };
 
   function loadPack() {
     try {
@@ -37,16 +38,28 @@
     return brain.emptyPack();
   }
 
+  function emptySettings() {
+    return { mode: "auto", uiLang: "ru", keys: { gemini: "", groq: "", openrouter: "" }, models: { gemini: "", groq: "", openrouter: "" } };
+  }
+
   function loadSettings() {
-    var base = { provider: "gemini", apiKey: "", model: "" };
+    var base = emptySettings();
     try {
       var raw = localStorage.getItem(SETTINGS_KEY);
       if (!raw) return base;
       var parsed = JSON.parse(raw);
       if (!parsed || typeof parsed !== "object") return base;
-      base.provider = PROVIDERS[parsed.provider] ? parsed.provider : "gemini";
-      base.apiKey = typeof parsed.apiKey === "string" ? parsed.apiKey : "";
-      base.model = typeof parsed.model === "string" ? parsed.model : "";
+      if (parsed.keys && typeof parsed.keys === "object") {
+        ["gemini", "groq", "openrouter"].forEach(function (id) { base.keys[id] = String(parsed.keys[id] || ""); });
+      } else if (typeof parsed.apiKey === "string" && PROVIDERS[parsed.provider]) {
+        base.keys[parsed.provider] = parsed.apiKey;
+        base.mode = parsed.provider;
+      }
+      if (parsed.models && typeof parsed.models === "object") {
+        ["gemini", "groq", "openrouter"].forEach(function (id) { base.models[id] = String(parsed.models[id] || ""); });
+      } else if (parsed.model && PROVIDERS[base.mode]) base.models[base.mode] = String(parsed.model);
+      if (parsed.mode === "auto" || parsed.mode === "offline" || PROVIDERS[parsed.mode]) base.mode = parsed.mode;
+      if (parsed.uiLang === "uk" || parsed.uiLang === "ru") base.uiLang = parsed.uiLang;
     } catch (e) {}
     return base;
   }
@@ -65,6 +78,7 @@
       if (!parsed || typeof parsed !== "object") return empty;
       parsed.shown = Array.isArray(parsed.shown) ? parsed.shown.slice(-30) : [];
       parsed.messages = Array.isArray(parsed.messages) ? parsed.messages.slice(-20) : [];
+      parsed.privacyShown = !!parsed.privacyShown;
       return parsed;
     } catch (e) { return empty; }
   }
@@ -73,6 +87,7 @@
     try {
       var slim = {
         shown: (history.shown || []).slice(-30),
+        privacyShown: !!history.privacyShown,
         messages: (history.messages || []).slice(-20).map(function (m) {
           return { role: m.role, text: String(m.text || "").slice(0, 900) };
         })
@@ -204,8 +219,10 @@
 
     var head = el("div", "gh-head");
     var titles = el("div");
-    titles.appendChild(el("h2", "", "Помощник"));
-    titles.appendChild(el("p", "", "Только чтение · игра не меняется"));
+    var titleEl = el("h2", "", "Помощник");
+    var subEl = el("p", "", "Только чтение · игра не меняется");
+    titles.appendChild(titleEl);
+    titles.appendChild(subEl);
     var gear = el("button", "gh-icon", "Настройки");
     gear.type = "button";
     var close = el("button", "gh-icon", "Закрыть");
@@ -218,11 +235,13 @@
     logEl.setAttribute("aria-live", "polite");
 
     var chips = el("div", "gh-chips");
+    var chipBtns = [];
     ["Что не так?", "Что купить?", "Что дальше?"].forEach(function (label) {
       var chip = el("button", "gh-chip", label);
       chip.type = "button";
-      chip.addEventListener("click", function () { ask(label.replace(/\?$/, "")); });
+      chip.addEventListener("click", function () { ask(chip.textContent.replace(/\?$/, "")); });
       chips.appendChild(chip);
+      chipBtns.push(chip);
     });
 
     var form = el("form", "gh-form");
@@ -239,42 +258,41 @@
 
     var settingsBox = el("div", "gh-settings");
     settingsBox.hidden = true;
-    settingsBox.appendChild(el("p", "", "Ключ необязателен. Без него помощник работает по файлам и экрану игры. Если введёшь свой ключ, он лежит в localStorage этого браузера. Это не секрет: его видно на устройстве, в резервных копиях браузера и в инструментах разработчика. В GitHub ключ не попадает. Не вводи его на чужом компьютере."));
-    var providerLabel = el("label", "", "Сервис");
-    var provider = document.createElement("select");
-    provider.id = "gh-provider";
-    Object.keys(PROVIDERS).forEach(function (id) {
+    var privacyEl = el("p", "", "");
+    var modeLabel = el("label", "", "Режим");
+    var modeSelect = document.createElement("select");
+    modeSelect.id = "gh-mode";
+    [["auto", "Авто: Gemini → Groq → OpenRouter → офлайн"], ["gemini", "Только Gemini"], ["groq", "Только Groq"], ["openrouter", "Только OpenRouter"], ["offline", "Только офлайн"]].forEach(function (pair) {
       var opt = document.createElement("option");
-      opt.value = id;
-      opt.textContent = PROVIDERS[id].label;
-      provider.appendChild(opt);
+      opt.value = pair[0];
+      opt.textContent = pair[1];
+      modeSelect.appendChild(opt);
     });
-    var keyLabel = el("label", "", "Ключ API");
-    var keyInput = document.createElement("input");
-    keyInput.type = "password";
-    keyInput.id = "gh-key";
-    keyInput.autocomplete = "off";
-    keyInput.spellcheck = false;
-    keyInput.placeholder = "Можно оставить пустым";
-    var modelLabel = el("label", "", "Модель, если нужна другая");
-    var modelInput = document.createElement("input");
-    modelInput.type = "text";
-    modelInput.id = "gh-model";
-    modelInput.placeholder = "Пусто — модель по умолчанию";
+    var keyInputs = {};
+    ["gemini", "groq", "openrouter"].forEach(function (id) {
+      var lab = el("label", "", "Личный ключ " + PROVIDERS[id].label);
+      lab.setAttribute("data-gh-keylab", id);
+      var input = document.createElement("input");
+      input.type = "password";
+      input.id = "gh-key-" + id;
+      input.autocomplete = "off";
+      input.spellcheck = false;
+      input.placeholder = "Можно оставить пустым";
+      settingsBox.appendChild(lab);
+      settingsBox.appendChild(input);
+      keyInputs[id] = input;
+    });
     var row = el("div", "gh-row");
-    var saveBtn = el("button", "gh-icon", "Сохранить ключ");
+    var saveBtn = el("button", "gh-icon", "Сохранить ключи");
     saveBtn.type = "button";
-    var clearBtn = el("button", "gh-icon", "Стереть ключ");
+    var clearBtn = el("button", "gh-icon", "Стереть ключи");
     clearBtn.type = "button";
     row.appendChild(saveBtn);
     row.appendChild(clearBtn);
     statusEl = el("div", "gh-status", "");
-    settingsBox.appendChild(providerLabel);
-    settingsBox.appendChild(provider);
-    settingsBox.appendChild(keyLabel);
-    settingsBox.appendChild(keyInput);
-    settingsBox.appendChild(modelLabel);
-    settingsBox.appendChild(modelInput);
+    settingsBox.insertBefore(modeSelect, settingsBox.firstChild);
+    settingsBox.insertBefore(modeLabel, settingsBox.firstChild);
+    settingsBox.insertBefore(privacyEl, settingsBox.firstChild);
     settingsBox.appendChild(row);
     settingsBox.appendChild(statusEl);
 
@@ -288,18 +306,40 @@
     root.appendChild(panel);
     document.body.appendChild(root);
 
+    function paintStatus() {
+      var t = brain.uiText(settings.uiLang);
+      var chain = brain.providerChain(settings);
+      if (!chain.length || settings.mode === "offline") statusEl.textContent = t.statusOff;
+      else if (settings.mode === "auto") statusEl.textContent = t.statusAuto;
+      else statusEl.textContent = t.statusManual + (PROVIDERS[settings.mode] ? PROVIDERS[settings.mode].label : settings.mode) + ".";
+    }
+
+    applyLang = function (lang) {
+      settings.uiLang = lang === "uk" ? "uk" : "ru";
+      var t = brain.uiText(settings.uiLang);
+      titleEl.textContent = t.title;
+      subEl.textContent = t.sub;
+      gear.textContent = t.settings;
+      close.textContent = t.close;
+      launchBtn.setAttribute("aria-label", t.aria);
+      panel.setAttribute("aria-label", t.dialog);
+      inputEl.placeholder = t.placeholder;
+      inputEl.setAttribute("aria-label", t.placeholder);
+      send.textContent = t.send;
+      chipBtns.forEach(function (btn, i) { btn.textContent = t.chips[i]; });
+      privacyEl.textContent = t.privacy;
+      saveBtn.textContent = t.save;
+      clearBtn.textContent = t.clear;
+      paintStatus();
+    };
+
     function fillSettings() {
-      provider.value = settings.provider || "gemini";
-      keyInput.value = settings.apiKey || "";
-      modelInput.value = settings.model || "";
+      modeSelect.value = settings.mode || "auto";
+      ["gemini", "groq", "openrouter"].forEach(function (id) { keyInputs[id].value = settings.keys[id] || ""; });
       paintStatus();
     }
+    applyLang(settings.uiLang);
     fillSettings();
-
-    function paintStatus() {
-      if (!settings.apiKey) statusEl.textContent = "Сейчас без ключа: ответы только из данных игры.";
-      else statusEl.textContent = "Сейчас " + (PROVIDERS[settings.provider] || PROVIDERS.gemini).label + ". Если сервис молчит, отвечу по данным игры.";
-    }
 
     function stop(e) { e.stopPropagation(); }
 
@@ -326,7 +366,7 @@
       panel.hidden = !panel.hidden;
       bubble.hidden = true;
       if (!panel.hidden) {
-        if (!logEl.childNodes.length) push("assistant", brain.answerOffline({ question: "", snapshot: safeSnap(), pack: pack, history: history }).text);
+        if (!logEl.childNodes.length) push("assistant", brain.answerOffline({ question: "", snapshot: safeSnap(), pack: pack, history: history, lang: settings.uiLang }).text);
         inputEl.focus();
       }
     });
@@ -350,16 +390,14 @@
       ask(q);
     });
     saveBtn.addEventListener("click", function () {
-      saveSettings({
-        provider: PROVIDERS[provider.value] ? provider.value : "gemini",
-        apiKey: keyInput.value.trim(),
-        model: modelInput.value.trim()
-      });
+      settings.mode = modeSelect.value || "auto";
+      ["gemini", "groq", "openrouter"].forEach(function (id) { settings.keys[id] = keyInputs[id].value.trim(); });
+      saveSettings(settings);
       paintStatus();
     });
     clearBtn.addEventListener("click", function () {
-      keyInput.value = "";
-      saveSettings({ provider: settings.provider, apiKey: "", model: settings.model });
+      settings.keys = { gemini: "", groq: "", openrouter: "" };
+      saveSettings(settings);
       fillSettings();
     });
 
@@ -391,16 +429,21 @@
   function ask(question) {
     if (busy) return;
     busy = true;
+    var lang = brain.detectLang(question);
+    applyLang(lang);
+    try { saveSettings(settings); } catch (e) {}
     var prior = { shown: (history.shown || []).slice(), messages: (history.messages || []).slice() };
     push("user", question);
-    var pending = el("div", "gh-msg gh-bot", "Смотрю данные игры…");
+    var t = brain.uiText(lang);
+    var chain = brain.providerChain(settings);
+    var pending = el("div", "gh-msg gh-bot", t.thinking);
     logEl.appendChild(pending);
     var snapshot = safeSnap();
     var offline;
     try {
-      offline = brain.answerOffline({ question: question, snapshot: snapshot, pack: pack, history: prior });
+      offline = brain.answerOffline({ question: question, snapshot: snapshot, pack: pack, history: prior, lang: lang });
     } catch (e) {
-      finish("Не знаю. Не смог прочитать данные игры, поэтому ничего не придумываю.");
+      finish(t.unknownRead);
       return;
     }
     history.shown = offline.shown || history.shown;
@@ -415,60 +458,64 @@
       logEl.scrollTop = logEl.scrollHeight;
     }
 
-    if (!settings.apiKey || offline.refusal) {
+    if (!chain.length || offline.refusal) {
       finish(offline.text);
       return;
     }
-    callProvider(question, snapshot).then(function (text) {
-      var accepted = brain.acceptOnlineAnswer(text, { question: question, snapshot: snapshot, pack: pack });
-      if (!accepted) finish("Сетевой ответ не совпал с данными игры, поэтому не использую его. " + offline.text);
-      else finish(accepted);
-    }).catch(function (err) {
-      finish(brain.networkFailureText(err) + " " + offline.text);
+    if (!history.privacyShown) {
+      history.privacyShown = true;
+      var note = el("div", "gh-msg gh-bot", brain.privacySentText(lang, settings.mode));
+      logEl.insertBefore(note, pending);
+      history.messages.push({ role: "assistant", text: note.textContent });
+      saveHistory();
+    }
+    runChain(chain, 0, question, snapshot, lang, []).then(function (result) {
+      var note = result.notes.length ? result.notes.join(" ") + " " : "";
+      if (!result.text) finish(note + t.fallback + " " + offline.text);
+      else finish(note + result.text);
+    }).catch(function () {
+      finish(t.fallback + " " + offline.text);
     });
   }
 
-  function providerBody(question, snapshot) {
-    var messages = brain.onlineMessages(question, snapshot, pack, history.messages.slice(0, -1));
-    var model = settings.model || PROVIDERS[settings.provider].model;
-    if (settings.provider === "gemini") {
-      var contents = messages.map(function (m) {
-        return { role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] };
-      });
+  function providerBody(id, question, snapshot, lang) {
+    var messages = brain.onlineMessages(question, snapshot, pack, history.messages, lang);
+    var model = (settings.models && settings.models[id]) || PROVIDERS[id].model;
+    var key = settings.keys[id];
+    if (id === "gemini") {
       return {
-        url: "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent?key=" + encodeURIComponent(settings.apiKey),
+        url: "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent?key=" + encodeURIComponent(key),
         headers: { "Content-Type": "application/json" },
         body: {
-          system_instruction: { parts: [{ text: brain.systemPrompt() }] },
-          contents: contents,
-          generationConfig: { maxOutputTokens: 280, temperature: 0.3 }
+          system_instruction: { parts: [{ text: brain.systemPrompt(lang) }] },
+          contents: messages.map(function (m) {
+            return { role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] };
+          }),
+          generationConfig: { maxOutputTokens: 280, temperature: 0.2 }
         }
       };
     }
-    var headers = { "Content-Type": "application/json", "Authorization": "Bearer " + settings.apiKey };
-    var url = settings.provider === "groq"
-      ? "https://api.groq.com/openai/v1/chat/completions"
-      : "https://openrouter.ai/api/v1/chat/completions";
-    if (settings.provider === "openrouter") {
+    var headers = { "Content-Type": "application/json", "Authorization": "Bearer " + key };
+    if (id === "openrouter") {
       headers["HTTP-Referer"] = location.origin;
       headers["X-Title"] = "Grower 2D helper";
     }
     return {
-      url: url,
+      url: id === "groq" ? "https://api.groq.com/openai/v1/chat/completions" : "https://openrouter.ai/api/v1/chat/completions",
       headers: headers,
       body: {
         model: model,
-        temperature: 0.3,
+        temperature: 0.2,
         max_tokens: 280,
-        messages: [{ role: "system", content: brain.systemPrompt() }].concat(messages.map(function (m) {
+        messages: [{ role: "system", content: brain.systemPrompt(lang) }].concat(messages.map(function (m) {
           return { role: m.role, content: m.content };
         }))
       }
     };
   }
 
-  function callProvider(question, snapshot) {
-    var req = providerBody(question, snapshot);
+  function callProvider(id, question, snapshot, lang) {
+    var req = providerBody(id, question, snapshot, lang);
     var ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
     var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, 12000);
     return fetch(req.url, {
@@ -483,11 +530,11 @@
         if (!res.ok) {
           var message = raw.slice(0, 240);
           if (json && json.error) message = json.error.message || json.error.status || message;
-          var err = new Error(message);
+          var err = new Error(String(message));
           err.status = res.status;
           throw err;
         }
-        var text = brain.parseProviderResponse(settings.provider, json);
+        var text = brain.parseProviderResponse(id, json);
         if (!text) {
           var empty = new Error("пустой ответ");
           empty.status = res.status;
@@ -496,6 +543,22 @@
         return text;
       });
     }).finally(function () { clearTimeout(timer); });
+  }
+
+  function runChain(chain, index, question, snapshot, lang, notes) {
+    if (index >= chain.length) return Promise.resolve({ text: null, notes: notes });
+    var id = chain[index];
+    return callProvider(id, question, snapshot, lang).then(function (text) {
+      var accepted = brain.acceptOnlineAnswer(text, { question: question, snapshot: snapshot, pack: pack });
+      if (!accepted) {
+        notes.push(brain.providerSkipText(lang, id, "ungrounded"));
+        return runChain(chain, index + 1, question, snapshot, lang, notes);
+      }
+      return { text: accepted, notes: notes };
+    }).catch(function (err) {
+      notes.push(brain.providerSkipText(lang, id, brain.classifyFailure(err)));
+      return runChain(chain, index + 1, question, snapshot, lang, notes);
+    });
   }
 
   function scanProblems() {
@@ -509,7 +572,8 @@
       if (launchBtn) launchBtn.classList.toggle("gh-hot", problems.length > 0);
       if (!fresh || !bubble || !panel || !panel.hidden) return;
       rememberSeen(fresh.id);
-      var text = "В игре заметил: «" + fresh.text + "». Нажми, если нужна подсказка. Сам я ничего не меняю.";
+      var copy = brain.uiText(settings.uiLang);
+      var text = copy.bubble + fresh.text + copy.bubbleTail;
       bubble.textContent = text;
       bubble.setAttribute("data-text", text);
       bubble.hidden = false;

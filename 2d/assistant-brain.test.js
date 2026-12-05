@@ -122,5 +122,34 @@ var calm = brain.answerOffline({
 });
 assert(calm.text.indexOf("Не вижу тревоги") !== -1, "no problem means no invented problem");
 
+var uk = brain.answerOffline({ question: "що купити від запаху", snapshot: snap, pack: pack, history: { shown: [], messages: [] } });
+assert(uk.lang === "uk", "ukrainian question selects ukrainian");
+assert(uk.text.indexOf("Угольный фильтр") !== -1 && uk.text.indexOf("80") !== -1, "ukrainian answer keeps the real item");
+assert(uk.text.indexOf("Покупку я не роблю") !== -1, "ukrainian shop sentence");
+assert(brain.answerOffline({ question: "что купить от запаха", snapshot: snap, pack: pack, history: { shown: [], messages: [] } }).lang === "ru", "russian question stays russian");
+assert(brain.uiText("uk").title === "Помічник" && brain.uiText("ru").chips[0] === "Что не так?", "ui strings in both languages");
+assert(/Gemini/.test(brain.uiText("ru").privacy) && /історія діалогу/.test(brain.uiText("uk").privacy), "privacy warning names the chat history");
+
+assert(brain.acceptOnlineAnswer("Я купил фильтр за 80.", { question: "магазин", snapshot: snap, pack: pack }) == null, "self-action is rejected");
+assert(brain.acceptOnlineAnswer("Урожай 500 кг.", { question: "магазин", snapshot: snap, pack: pack }) == null, "invented stat is rejected");
+assert(brain.acceptOnlineAnswer("Нажми Квантовый рычаг.", { question: "магазин", snapshot: snap, pack: pack }) == null, "invented action target is rejected");
+assert(brain.acceptOnlineAnswer("В витрине есть Угольный фильтр, цена 80.", { question: "магазин", snapshot: snap, pack: pack }), "confirmed item and price stay");
+
+assert(JSON.stringify(brain.providerChain({ mode: "auto", keys: { gemini: "a", groq: "", openrouter: "c" } })) === JSON.stringify(["gemini", "openrouter"]), "auto chain skips an empty key");
+assert(JSON.stringify(brain.providerChain({ mode: "groq", keys: { gemini: "a", groq: "b", openrouter: "c" } })) === JSON.stringify(["groq"]), "manual mode uses only the chosen provider");
+assert(JSON.stringify(brain.providerChain({ mode: "offline", keys: { gemini: "a" } })) === "[]", "offline mode calls nobody");
+assert(brain.classifyFailure({ status: 401, message: "Invalid API Key" }) === "401", "401");
+assert(brain.classifyFailure({ status: 400, message: "API key not valid" }) === "401", "gemini 400 bad key counts as 401");
+assert(brain.classifyFailure({ status: 403, message: "Forbidden" }) === "403", "403");
+assert(brain.classifyFailure({ status: 429, message: "Too Many Requests" }) === "429", "429");
+assert(brain.classifyFailure({ name: "AbortError", message: "The operation was aborted" }) === "timeout", "timeout");
+assert(brain.classifyFailure({ status: 0, message: "Failed to fetch" }) === "offline", "no internet");
+assert(brain.classifyFailure({ status: 503, message: "Service unavailable" }) === "unavailable", "service unavailable");
+
+var mutable = { money: 5, inventory: [{ name: "Фильтр", count: 1 }], plants: [{ name: "Куст", stage: "вега" }] };
+var beforeMut = JSON.stringify(mutable);
+brain.answerOffline({ question: "сколько денег", snapshot: { saves: [{ key: "grower2d_save", data: mutable }], windowStates: [], alerts: [], buttons: [] }, pack: pack, history: { shown: [], messages: [] } });
+assert(JSON.stringify(mutable) === beforeMut, "offline answer does not change money, inventory or plants");
+
 console.log(failed ? ("FAILED " + failed) : "ALL PASS");
 process.exit(failed ? 1 : 0);
