@@ -35,8 +35,14 @@
     return String(s || "").toLowerCase().replace(/ё/g, "е").replace(/\s+/g, " ").trim();
   }
 
+  // Склад літер лише для зіставлення питання з даними. Текст, який бачить гравець, цим не проходить.
   function words(s) {
-    return normalize(s).split(/[^a-z0-9а-я]+/).filter(function (w) {
+    var folded = normalize(s)
+      .replace(/\u0456/g, "\u0438")
+      .replace(/\u0457/g, "\u0438")
+      .replace(/\u0454/g, "\u0435")
+      .replace(/\u0491/g, "\u0433");
+    return folded.split(/[^a-z0-9а-я]+/).filter(function (w) {
       return w.length >= 3 && !STOP[w];
     });
   }
@@ -349,10 +355,43 @@
     return score;
   }
 
+  function gameQuote(value) {
+    return "«" + String(value) + "»";
+  }
+
+  function priceConflict(question, item) {
+    var n = normalize(question);
+    if (typeof item.price !== "number") return false;
+    if (/бесплат|безкоштов|даром/.test(n) && item.price > 0) return true;
+    if (!/цен|цін|стоит|кошту|за\s+\d/.test(n)) return false;
+    var nums = String(question || "").match(/\d+/g) || [];
+    for (var i = 0; i < nums.length; i++) {
+      if (nums[i] !== String(item.price)) return true;
+    }
+    return false;
+  }
+
+  function shortShopLine(question, item, lang) {
+    var name = gameQuote(item.name);
+    var caption = item.desc ? " " + item.desc + "." : "";
+    if (priceConflict(question, item)) {
+      return tr(lang,
+        "Нет. По данным " + name + " стоит " + item.price + "." + caption,
+        "Ні. По даних " + name + " коштує " + item.price + "." + caption);
+    }
+    var line = name;
+    if (typeof item.price === "number") line += tr(lang, " — цена " + item.price, " — ціна " + item.price);
+    if (item.desc) line += ". " + item.desc + ".";
+    if (/купи|купить|купити/.test(normalize(question))) {
+      line += tr(lang, " Покупку я не совершаю.", " Сам я нічого не купую.");
+    }
+    return line;
+  }
+
   function formatItem(it, lang) {
-    var line = "«" + it.name + "»";
-    if (typeof it.price === "number") line += tr(lang, " — цена ", " — ціна ") + it.price;
-    if (it.desc) line += tr(lang, ". Подпись в игре: «", ". Підпис у грі: «") + it.desc + "»";
+    var line = gameQuote(it.name);
+    if (typeof it.price === "number") line += tr(lang, " — цена " + it.price, " — ціна " + it.price);
+    if (it.desc) line += ". " + it.desc + ".";
     return line;
   }
 
@@ -511,7 +550,7 @@
       var extra = "";
       var rel = relateShop(problems[0].text, pack);
       if (rel.length) extra = tr(lang, " По тексту витрины рядом лежит ", " За текстом вітрини поруч лежить ") + formatItem(rel[0], lang) + ".";
-      return { text: tr(lang, "Сейчас в данных игры: ", "Зараз у даних гри: ") + lines.join("; ") + "." + extra + tr(lang, " Я это только показываю, кнопки за тебя не нажимаю.", " Я це лише показую, кнопки за тебе не натискаю."), shown: shown, refusal: false, lang: lang };
+      return { text: tr(lang, "Сейчас в данных игры: ", "Зараз у даних гри: ") + lines.join(". ") + "." + extra + tr(lang, " Я это только показываю, кнопки за тебя не нажимаю.", " Я це лише показую, кнопки за тебе не натискаю."), shown: shown, refusal: false, lang: lang };
     }
 
     if (nextIntent(q)) {
@@ -561,7 +600,7 @@
       } else {
         var matched = shopMatches(q, pack);
         if (matched.length) {
-          return { text: tr(lang, "По тексту игры ближе всего ", "За текстом гри найближче ") + matched.map(function (it) { return formatItem(it, lang); }).join(" ") + tr(lang, ". Покупку я не совершаю.", ". Сам я нічого не купую."), shown: shown, refusal: false, lang: lang };
+          return { text: shortShopLine(q, matched[0], lang), shown: shown, refusal: false, lang: lang };
         }
         if (words(q).length === 0 || /^(что купить|що купити|что в магазине|що в магазині|ассортимент|асортимент|магазин)\b/.test(normalize(q))) {
           return { text: tr(lang, "В файлах игры витрина такая: ", "У файлах гри вітрина така: ") + catalog(pack).map(function (it) { return formatItem(it, lang); }).join(" ") + tr(lang, " Это всё, что удалось прочитать. Купить можешь только ты, кнопкой в игре.", " Це все, що вдалося прочитати. Купити можеш лише ти, кнопкою в грі."), shown: shown, refusal: false, lang: lang };
@@ -596,18 +635,14 @@
       if (stem.length >= 4 && nq.indexOf(stem) !== -1) return true;
       return words(b).some(function (w) { return words(q).indexOf(w) !== -1; });
     });
-    if (namedShop.length || labels.length || namedBtns.length) {
-      var bits = [];
-      if (namedShop.length) bits.push(tr(lang, "В витрине: ", "У вітрині: ") + namedShop.map(function (it) { return formatItem(it, lang); }).join(" "));
-      if (namedBtns.length) bits.push(tr(lang, "Есть кнопка ", "Є кнопка ") + namedBtns.slice(0, 3).map(function (b) { return "«" + b + "»"; }).join(", ") + tr(lang, ". Что она меняет, я скажу только если это написано рядом — иначе не знаю.", ". Що вона змінює, скажу лише якщо це написано поруч — інакше не знаю."));
-      if (labels.length) {
-        bits.push(labels.map(function (l) {
-          var line = tr(lang, "В файлах есть текст «", "У файлах є текст «") + l.text + "»";
-          if (l.context && l.context.length) line += tr(lang, ", рядом: «", ", поруч: «") + l.context[0] + "»";
-          return line;
-        }).join(". "));
-      }
-      return { text: bits.join(" ") + tr(lang, " Ничего сверх этих строк я не добавляю.", " Нічого понад ці рядки я не додаю."), shown: shown, refusal: false, lang: lang };
+    if (namedShop.length) {
+      return { text: shortShopLine(q, namedShop[0], lang), shown: shown, refusal: false, lang: lang };
+    }
+    if (namedBtns.length) {
+      return { text: tr(lang, "Есть кнопка ", "Є кнопка ") + namedBtns.slice(0, 2).map(gameQuote).join(", ") + tr(lang, ". Что она меняет, я не знаю.", ". Що вона змінює, я не знаю."), shown: shown, refusal: false, lang: lang };
+    }
+    if (labels.length) {
+      return { text: tr(lang, "В данных игры есть «" + labels[0].text + "».", "У даних гри є «" + labels[0].text + "»."), shown: shown, refusal: false, lang: lang };
     }
 
     return { text: tr(lang, "Не знаю. В файлах игры и в текущем состоянии такого нет.", "Не знаю. У файлах гри та в поточному стані такого немає."), shown: shown, refusal: false, lang: lang };

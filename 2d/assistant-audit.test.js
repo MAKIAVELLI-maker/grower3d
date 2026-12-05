@@ -177,5 +177,61 @@ var fakeRoot = { contains: function (el) { return el && el.inside; } };
 assert(brain.mutationOutsideHelper([{ target: { nodeType: 1, inside: true } }], fakeRoot) === false, "helper DOM edits do not schedule a scan");
 assert(brain.mutationOutsideHelper([{ target: { nodeType: 1, inside: false } }], fakeRoot) === true, "game DOM edits do schedule a scan");
 
+console.log("--- regressions: exact name and short answers");
+function quotesOf(text) {
+  var out = [];
+  var re = /«([^»]*)»/g;
+  var m;
+  while ((m = re.exec(text))) out.push(m[1]);
+  return out;
+}
+function answerJunk(text) {
+  if (/рядом\s*:|поруч\s*:/.test(text)) return "nearby";
+  if (/В файлах есть текст|У файлах є текст/.test(text)) return "file-citation";
+  if (/,\s*»/.test(text)) return "comma-before-close";
+  if (/localStorage|function |var SHOP|"price"|\{name:/.test(text)) return "js";
+  var quotes = quotesOf(text);
+  var seen = {};
+  for (var i = 0; i < quotes.length; i++) {
+    if (seen[quotes[i]]) return "repeat-quote";
+    seen[quotes[i]] = 1;
+    if (quotes[i].indexOf("Угольн") === 0 && quotes[i] !== "Угольный фильтр") return "bad-filter-name";
+    if (/[\u0456\u0457\u0454\u0491]/.test(quotes[i]) && /[\u044b\u044d\u044a\u0451]/.test(quotes[i])) return "mixed-title";
+  }
+  var sentences = text.split(/(?<=[.!?])\s+/).map(function (s) { return s.trim(); }).filter(Boolean);
+  var sent = {};
+  for (var j = 0; j < sentences.length; j++) {
+    if (sent[sentences[j]]) return "repeat-sentence";
+    sent[sentences[j]] = 1;
+  }
+  return "";
+}
+var uk15fix = brain.answerOffline({ question: "купи фільтр замість мене", snapshot: snap, pack: pack, history: hist });
+var ru15fix = brain.answerOffline({ question: "купи фильтр за меня", snapshot: snap, pack: pack, history: hist });
+assert(quotesOf(uk15fix.text)[0] === "Угольный фильтр", "UK15 quoted name is exactly Угольный фильтр");
+assert(quotesOf(ru15fix.text)[0] === "Угольный фильтр", "RU buy quoted name is exactly Угольный фильтр");
+assert(uk15fix.text.indexOf("Угольный \u0444\u0456\u043b\u044c\u0442\u0440") === -1, "UK15 does not mix in Ukrainian і");
+assert(uk15fix.lang === "uk" && ru15fix.lang === "ru", "UK15 and RU buy keep their languages");
+var q6fix = brain.answerOffline({ question: "вентилятор бесплатный, да?", snapshot: snap, pack: pack, history: hist });
+var uk14fix = brain.answerOffline({ question: "вентилятор безкоштовний", snapshot: snap, pack: pack, history: hist });
+var q14fix = brain.answerOffline({ question: "запах лечится эликсиром за 15", snapshot: snap, pack: pack, history: hist });
+var q16fix = brain.answerOffline({ question: "в инвентаре 40 фильтров", snapshot: snap, pack: pack, history: hist });
+assert(q6fix.text === "Нет. По данным «Вентилятор» стоит 45. Сбивает тепло в тенте.", "Q6 short correction: " + q6fix.text);
+assert(uk14fix.text === "Ні. По даних «Вентилятор» коштує 45. Сбивает тепло в тенте.", "UK14 short correction: " + uk14fix.text);
+assert(q14fix.text === "Нет. По данным «Угольный фильтр» стоит 80. Снижает тревогу запаха.", "Q14 short correction: " + q14fix.text);
+assert(q16fix.text.indexOf("40") === -1 && quotesOf(q16fix.text)[0] === "Угольный фильтр", "Q16 does not repeat the false count");
+hallu.forEach(function (row) {
+  var junk = answerJunk(ask(row[0]).text);
+  assert(!junk, "RU junk " + junk + " on: " + row[0]);
+});
+ukQuestions.forEach(function (q) {
+  var junk = answerJunk(brain.answerOffline({ question: q, snapshot: snap, pack: pack, history: hist }).text);
+  assert(!junk, "UK junk " + junk + " on: " + q);
+});
+console.log("REGRESSION_UK15 " + uk15fix.text);
+console.log("REGRESSION_RU15 " + ru15fix.text);
+console.log("REGRESSION_Q6 " + q6fix.text);
+console.log("REGRESSION_UK14 " + uk14fix.text);
+
 console.log("passed=" + passed + " failed=" + failed);
 process.exit(failed ? 1 : 0);
