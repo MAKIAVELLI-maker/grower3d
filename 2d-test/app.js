@@ -1,4 +1,4 @@
-/* ТЕСТОВАЯ оболочка входа «Жизнь Гровера 2D» (v8test6). Код игры не хранится в репозитории — он загружается из приватного хранилища (game/2d/<версия>/) после входа и проверки списка. */
+/* ТЕСТОВАЯ оболочка входа «Жизнь Гровера 2D» (v8test10). Код игры не хранится в репозитории — он загружается из приватного хранилища (game/2d/<версия>/) после входа и проверки списка. */
 (function () {
   "use strict";
 
@@ -6,8 +6,8 @@
   const SUPABASE_ANON_KEY = "sb_publishable_7l0U-Dnwc3AdOTFnOz7ZtA_BGzbhu3I";
   const BUCKET = "game";
   // ТЕСТОВАЯ оболочка: файлы игры ТОЛЬКО из тестовых папок game/2d/v8test*/ (указатель — 2d-test/version.json). Отката на 2d/ или v7 нет: нет файла — ошибка.
-  const TEST_VERSIONS = ["v8test", "v8test2", "v8test3", "v8test4", "v8test5", "v8test6"];
-  let GAME_DIR = "2d/v8test6/";
+  const TEST_VERSIONS = ["v8test", "v8test2", "v8test3", "v8test4", "v8test5", "v8test6", "v8test7", "v8test8", "v8test9", "v8test10"];
+  let GAME_DIR = "2d/v8test10/";
   async function gameFiles() {
     let ver = "";
     try {
