@@ -1,4 +1,4 @@
-/* ТЕСТОВАЯ оболочка входа «Жизнь Гровера 2D» (v8test10). Код игры не хранится в репозитории — он загружается из приватного хранилища (game/2d/<версия>/) после входа и проверки списка. */
+/* ТЕСТОВАЯ оболочка входа GROWER'S LIFE (v8test12). Код игры не хранится в репозитории — он загружается из приватного хранилища (game/2d/<версия>/) после входа и проверки списка. */
 (function () {
   "use strict";
 
@@ -6,8 +6,22 @@
   const SUPABASE_ANON_KEY = "sb_publishable_7l0U-Dnwc3AdOTFnOz7ZtA_BGzbhu3I";
   const BUCKET = "game";
   // ТЕСТОВАЯ оболочка: файлы игры ТОЛЬКО из тестовых папок game/2d/v8test*/ (указатель — 2d-test/version.json). Отката на 2d/ или v7 нет: нет файла — ошибка.
-  const TEST_VERSIONS = ["v8test", "v8test2", "v8test3", "v8test4", "v8test5", "v8test6", "v8test7", "v8test8", "v8test9", "v8test10"];
-  let GAME_DIR = "2d/v8test10/";
+  const TEST_VERSIONS = ["v8test12"];
+  const ALLOWED_PREFIXES = ["2d/v8test11/", "2d/v8test12/"];
+  let GAME_DIR = "2d/v8test12/";
+  let MANIFEST = null;
+  let ROUTES = new Map();
+
+  function validPath(p) {
+    return typeof p === "string" && (["index.html", "style.css", "game.js"].indexOf(p) >= 0 || p.startsWith("assets/")) &&
+      p.indexOf("\\") < 0 && p.indexOf("?") < 0 && p.indexOf("#") < 0 &&
+      p.split("/").every(function (part) { return part !== "" && part !== "." && part !== ".."; });
+  }
+  function objectPath(p) {
+    const prefix = ROUTES.get(p);
+    if (!validPath(p) || ALLOWED_PREFIXES.indexOf(prefix) < 0) throw new Error("Недопустимый путь ресурса: " + p);
+    return prefix + p;
+  }
   async function gameFiles() {
     let ver = "";
     try {
@@ -15,8 +29,28 @@
       if (r.ok) { const j = await r.json(); ver = (j && j.version) || ""; }
     } catch (_) {}
     if (TEST_VERSIONS.indexOf(ver) < 0) throw new Error("Тестовая версия не найдена (version.json).");
-    GAME_DIR = "2d/" + ver + "/";
-    return { html: GAME_DIR + "index.html", css: GAME_DIR + "style.css", js: GAME_DIR + "game.js" };
+    GAME_DIR = "2d/v8test12/";
+    MANIFEST = null;
+    ROUTES = new Map();
+    const { data, error } = await client.storage.from(BUCKET).download("2d/v8test12/assets.json");
+    if (error || !data) throw new Error("Не удалось загрузить assets.json.");
+    const manifest = JSON.parse(await data.text());
+    if (!manifest || manifest.version !== "v8test12" || !Array.isArray(manifest.core) || !Array.isArray(manifest.files))
+      throw new Error("Неверный манифест тестовой версии.");
+    const routes = new Map();
+    function add(f, isCore) {
+      if (!f || !validPath(f.path) || routes.has(f.path) || ALLOWED_PREFIXES.indexOf(f.prefix) < 0 ||
+          isCore === f.path.startsWith("assets/")) throw new Error("Недопустимый путь в манифесте тестовой версии.");
+      routes.set(f.path, f.prefix);
+    }
+    manifest.core.forEach(function (f) { add(f, true); });
+    manifest.files.forEach(function (f) { add(f, false); });
+    for (const p of ["index.html", "style.css", "game.js"]) {
+      if (!routes.has(p)) throw new Error("В манифесте нет файла " + p);
+    }
+    MANIFEST = manifest;
+    ROUTES = routes;
+    return { html: objectPath("index.html"), css: objectPath("style.css"), js: objectPath("game.js") };
   }
 
   const client = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
@@ -139,16 +173,15 @@
   async function preloadAssets() {
     window.__ASSET_URLS = window.__ASSET_URLS || {};
     try {
-      const { data, error } = await client.storage.from(BUCKET).download(GAME_DIR + "assets.json");
-      if (error || !data) return;
-      const queue = (JSON.parse(await data.text()).files || []).filter((f) => f && f.preload && f.path);
+      if (!MANIFEST) throw new Error("Не удалось загрузить assets.json.");
+      const queue = MANIFEST.files.filter((f) => f && f.preload && f.path);
       let next = 0, done = 0;
       const lead = $("wait-lead");
       const worker = async () => {
         while (next < queue.length) {
           const f = queue[next++];
           try {
-            const r = await client.storage.from(BUCKET).download(GAME_DIR + f.path);
+            const r = await client.storage.from(BUCKET).download(objectPath(f.path));
             if (r.data) window.__ASSET_URLS[f.path] = URL.createObjectURL(new Blob([r.data], { type: f.mime || "application/octet-stream" }));
           } catch (_) {}
           done++;
@@ -157,6 +190,29 @@
       };
       await Promise.all([worker(), worker(), worker(), worker()]);
     } catch (_) {}
+  }
+
+  // Дополнительные ресурсы скачиваются при обращении с авторизацией пользователя.
+  async function prepareLazyAssets() {
+    const manifest = MANIFEST;
+    if (!manifest || manifest.version !== "v8test12" || GAME_DIR !== "2d/v8test12/") throw new Error("Неверный манифест тестовой версии.");
+    const allowed = new Map((manifest.files || []).map((f) => [f.path, f]));
+    window.__LOAD_PRIVATE_ASSET = async function (path) {
+      const f = allowed.get(path);
+      if (!f || typeof path !== "string" || !path.startsWith("assets/") || path.split("/").includes("..")) throw new Error("Недопустимый ресурс: " + path);
+      let last = null;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          const r = await client.storage.from(BUCKET).download(objectPath(path));
+          if (r.error || !r.data) throw new Error((r.error && r.error.message) || ("нет файла " + path));
+          return new Blob([r.data], { type: f.mime || "application/octet-stream" });
+        } catch (e) {
+          last = e;
+          if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 500 * (attempt + 1)));
+        }
+      }
+      throw last;
+    };
   }
 
   async function checkAllowlist() {
@@ -183,6 +239,8 @@
       $("wait-title").textContent = "Загружаем игру…";
       $("wait-lead").textContent = "Файлы идут из закрытого хранилища.";
       const parts = await downloadGameFiles();
+      if (GAME_DIR === "2d/v8test12/") await prepareLazyAssets();
+      else delete window.__LOAD_PRIVATE_ASSET;
       await preloadAssets();
       // ІІ-помічник гри: запити йдуть у функцію Supabase gemini-proxy з JWT гравця (ключ Gemini та інструкція — лише на сервері)
       window.__AIBOT = {
