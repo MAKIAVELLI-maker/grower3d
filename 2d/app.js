@@ -185,7 +185,9 @@
       $("wait-lead").textContent = "Файлы идут из закрытого хранилища.";
       const parts = await downloadGameFiles();
       await preloadAssets();
-      launchGameFromParts(parts);
+      // Помощник только у 2D. Если его файл не загрузился, игра стартует как раньше.
+      if (typeof launch2dGame === "function") launch2dGame(parts);
+      else launchGameFromParts(parts);
     } catch (err) {
       booting = false;
       const msg = (err && err.message) || "";
